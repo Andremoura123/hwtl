@@ -1,0 +1,11 @@
+{
+  "name": "hcrp-chat",
+  "version": "0.1.0",
+  "description": "Chat por proximidade e acoes de roleplay (/me, /do, /ooc)",
+  "author": "Hogwarts RP",
+  "mafiahub": {
+    "serverScripts": ["server/main.js"],
+    "resourceDependencies": ["hcrp-core"],
+    "errorBehavior": "stop"
+  }
+}

@@ -1,0 +1,135 @@
+# CORREÇÃO OBRIGATÓRIA — INVENTÁRIO
+
+O inventário implementado atualmente está visualmente incorreto e não corresponde à imagem de referência original.
+
+Quero que você REFAÇA A ESTRUTURA VISUAL DO INVENTÁRIO, utilizando novamente a primeira imagem de referência como modelo obrigatório.
+
+Não tente corrigir apenas cores, tamanhos ou pequenos detalhes da implementação atual. O problema está na própria composição e organização dos elementos.
+
+## 1. REMOVER A ESTRUTURA INCORRETA
+
+Remova do inventário atual:
+- O menu lateral completo com Mural do Aluno, Inventário, Magias, Missões, Academia, Pets, Mapa etc.
+- Os quatro painéis gigantes que estão sendo utilizados como espaços de itens.
+- O layout estreito e centralizado que deixa grandes áreas vazias.
+- A organização atual que não corresponde à referência.
+
+O menu lateral do ESC Menu NÃO deve aparecer dentro do inventário.
+
+## 2. ESTRUTURA CORRETA DA TELA
+
+O inventário deve ocupar praticamente toda a região central da tela, aproveitando aproximadamente 92% da largura disponível e 75% a 80% da altura.
+
+A composição deve possuir três áreas:
+
+### ÁREA A — PAINEL DE CATEGORIAS E ITENS
+
+Posicionado à esquerda, ocupando aproximadamente 62% da largura total da interface.
+
+Dentro desse painel:
+- Uma barra vertical estreita de categorias à esquerda.
+- Uma grade de itens à direita da barra de categorias.
+
+A barra de categorias deve ter apenas os ícones dos grupos de itens, sem nomes extensos ou opções do menu principal.
+
+### ÁREA B — PAINEL DE DETALHES
+
+Posicionado à direita, ocupando aproximadamente 30% da largura total.
+
+Deve ser um painel vertical independente, com fundo grafite escuro, borda dourada e espaço reservado para as informações do item selecionado.
+
+### ÁREA C — CABEÇALHO E RODAPÉ
+
+O cabeçalho deve ficar acima dos dois painéis principais.
+
+O rodapé deve ficar na parte inferior do painel de itens, contendo peso, espaços disponíveis e atalhos rápidos.
+
+## 3. GRADE DE ITENS — PRIORIDADE MÁXIMA
+
+Esta é a parte mais importante da correção.
+
+A grade deve possuir EXATAMENTE SEIS COLUNAS.
+
+Cada espaço deve ser quadrado, pequeno e uniforme, com:
+- Moldura dourada envelhecida.
+- Fundo preto ou grafite.
+- Imagem do item centralizada.
+- Quantidade no canto inferior direito, quando aplicável.
+- Indicadores de raridade nos cantos.
+- Destaque dourado ao selecionar.
+
+A grade deve permitir rolagem vertical.
+
+Os espaços vazios devem apresentar um pequeno símbolo decorativo centralizado.
+
+NÃO criar duas colunas de painéis enormes.
+NÃO transformar cada espaço em um cartão retangular gigante.
+NÃO deixar a grade vazia por causa de uma estrutura inadequada.
+
+A referência apresenta vários espaços pequenos organizados em seis colunas, e essa organização precisa ser respeitada.
+
+## 4. CABEÇALHO
+
+Na parte superior esquerda:
+- Título INVENTÁRIO em letras grandes e douradas.
+- Nome do personagem e ID logo abaixo.
+
+Na parte superior direita:
+- Indicador de Galeões.
+- Indicador de Gemas Arcanas.
+- Campo de pesquisa Buscar itens...
+
+Os três elementos devem ficar alinhados horizontalmente.
+
+Não remover o indicador de Gemas Arcanas.
+
+## 5. RODAPÉ
+
+Na parte inferior da grade, apresentar:
+
+- Peso utilizado e capacidade máxima.
+- Barra de progresso do peso.
+- Quantidade de espaços ocupados e disponíveis.
+- Quatro atalhos rápidos em formato de losango, identificados como F1, F2, F3 e F4.
+
+Esses elementos devem ficar alinhados horizontalmente, sem sobreposição.
+
+## 6. PAINEL DE DETALHES
+
+O painel direito deve permanecer vazio apenas quando nenhum item estiver selecionado.
+
+Nesse estado, apresentar centralizada a mensagem:
+
+"Selecione um item para ver os detalhes."
+
+Quando um item for selecionado, mostrar imagem, nome, descrição, raridade, quantidade e ações disponíveis.
+
+## 7. IDENTIDADE VISUAL
+
+Seguir fielmente a primeira imagem de referência:
+- Fundo escuro com transparência.
+- Dourado envelhecido.
+- Painéis grafite.
+- Bordas ornamentadas.
+- Tipografia serifada.
+- Ícones dourados.
+- Aparência medieval e mágica.
+
+Manter a mesma identidade visual do ESC Menu personalizado.
+
+## 8. INSTRUÇÃO FINAL
+
+Antes de finalizar, compare visualmente a implementação com a imagem de referência original.
+
+Verifique principalmente:
+1. Se existem seis colunas de itens.
+2. Se os espaços possuem proporções quadradas.
+3. Se a barra de categorias é estreita.
+4. Se o painel de detalhes está à direita.
+5. Se os indicadores financeiros estão no cabeçalho.
+6. Se o rodapé contém peso, slots e atalhos.
+7. Se o menu principal do ESC foi removido dessa tela.
+
+Não considere a tarefa concluída enquanto a estrutura visual não estiver próxima da referência.
+
+A prioridade é reproduzir a composição original, não inventar um novo design.

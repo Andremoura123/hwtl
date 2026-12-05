@@ -1,0 +1,18 @@
+{
+  "name": "hcrp-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Servidor privado de roleplay em Hogwarts Legacy usando ArcaneMP",
+  "scripts": {
+    "check": "npm run check:server && npm run check:client && npm run check:ui",
+    "check:server": "tsc -p tsconfig.server.json",
+    "check:client": "tsc -p tsconfig.client.json",
+    "check:ui": "tsc -p tsconfig.ui.json",
+    "sync": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/sync-server.ps1"
+  },
+  "devDependencies": {
+    "@hogwartsmp/types": "^1.16.4",
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0"
+  }
+}

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="plate" cx=".4" cy=".35" r=".8">
+      <stop offset="0" stop-color="#8b857a"/>
+      <stop offset="1" stop-color="#3d3a36"/>
+    </radialGradient>
+    <linearGradient id="crust" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd98a"/>
+      <stop offset=".55" stop-color="#d99a44"/>
+      <stop offset="1" stop-color="#9a5416"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="32" cy="34" rx="25" ry="22" fill="#3d3a36" stroke="#18140f" stroke-width="1.6"/>
+  <ellipse cx="32" cy="33" rx="23" ry="20" fill="url(#plate)"/>
+  <circle cx="32" cy="32" r="18" fill="#c98a3d" stroke="#4a260e" stroke-width="2"/>
+  <circle cx="32" cy="32" r="15" fill="url(#crust)"/>
+  <path d="M19 25h26M17 32h30M19 39h26M24 18v28M32 16v32M40 18v28" stroke="#8f5218" stroke-width="2" opacity=".8"/>
+  <path d="M20 27h24M18 34h28M21 41h22M26 20v25M34 18v28M40 22v20" stroke="#ffe0a0" stroke-width="1" opacity=".55"/>
+  <path d="M32 32 45 24a18 18 0 0 0-13-10Z" fill="#8a4a12" opacity=".9"/>
+  <path d="M32 32 33 14a18 18 0 0 1 12 10Z" fill="#e8b35e"/>
+  <path d="M33.5 32.5c3-3 7-4.5 11-4" stroke="#ffdf8a" stroke-width="2.2" stroke-linecap="round" opacity=".8"/>
+  <path d="M42 38c1.5 2 1.5 4-.5 5.5" stroke="#ffdf8a" stroke-width="1.6" stroke-linecap="round" opacity=".7"/>
+</svg>

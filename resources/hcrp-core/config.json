@@ -1,0 +1,50 @@
+{
+  "_comment": "Configuracao do hcrp-core. Este arquivo NAO e enviado aos clientes. Reinicie o servidor apos editar.",
+  "admins": [],
+  "spawn": {
+    "x": 366784,
+    "y": -461527,
+    "z": -82610,
+    "yaw": -130
+  },
+  "spawnLocations": [
+    {
+      "id": "hogwarts",
+      "label": "Castelo de Hogwarts",
+      "x": 366811.5,
+      "y": -461091,
+      "z": -82609.5,
+      "yaw": 79.36
+    },
+    {
+      "id": "hogsmeade",
+      "label": "Hogsmeade",
+      "x": 388332,
+      "y": -514184.75,
+      "z": -83196.75,
+      "yaw": -89.89
+    },
+    {
+      "id": "expresso",
+      "label": "Expresso de Hogwarts",
+      "x": 400632.5,
+      "y": -487074.75,
+      "z": -84958,
+      "yaw": 75.24
+    }
+  ],
+  "startingGalleons": 100,
+  "proximityChatRange": 2000,
+  "chatRateLimitMs": 1200,
+  "rpDate": {
+    "day": 11,
+    "month": 2,
+    "year": 1920
+  },
+  "needs": {
+    "tickIntervalMs": 60000,
+    "hungerDecay": 1,
+    "thirstDecay": 2
+  }
+}
+

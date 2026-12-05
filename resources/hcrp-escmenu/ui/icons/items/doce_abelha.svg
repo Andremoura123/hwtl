@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="honey" cx=".35" cy=".3" r=".8">
+      <stop offset="0" stop-color="#ffe9a1"/>
+      <stop offset=".55" stop-color="#f4b83e"/>
+      <stop offset="1" stop-color="#b96c0c"/>
+    </radialGradient>
+    <linearGradient id="wrap" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff4d6"/>
+      <stop offset="1" stop-color="#d9c08a"/>
+    </linearGradient>
+  </defs>
+  <path d="M20 32 9 23v18Z" fill="url(#wrap)" stroke="#3a240e" stroke-width="1.8"/>
+  <path d="M44 32 55 23v18Z" fill="url(#wrap)" stroke="#3a240e" stroke-width="1.8"/>
+  <path d="M10.5 25.5 7 23M10.5 38.5 7 41M53.5 25.5 57 23M53.5 38.5 57 41" stroke="#3a240e" stroke-width="1.2" stroke-linecap="round" opacity=".8"/>
+  <ellipse cx="32" cy="32" rx="13.5" ry="10.5" fill="url(#honey)" stroke="#3a240e" stroke-width="1.8"/>
+  <path d="M23 30c0-4 4-6.5 9-6.5s9 2.5 9 6.5-4 6.5-9 6.5-9-2.5-9-6.5Z" fill="none" stroke="#fff1b8" stroke-width="2" opacity=".75"/>
+  <path d="M27 32c0-3 2.2-4.6 5-4.6s5 1.6 5 4.6-2.2 4.6-5 4.6-5-1.6-5-4.6Z" fill="none" stroke="#8a4d06" stroke-width="1.6" opacity=".8"/>
+  <path d="M44.5 39c2.5.5 4 2 4.2 4.6-3.2.9-5.6-.2-7-2.7 1-.9 1.9-1.5 2.8-1.9Z" fill="#f4b83e" stroke="#3a240e" stroke-width="1.3"/>
+</svg>

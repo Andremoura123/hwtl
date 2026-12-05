@@ -1,0 +1,14 @@
+{
+  "name": "hcrp-escmenu",
+  "version": "0.1.0",
+  "description": "Menu ESC personalizado do Hogwarts RP (mural do aluno, atalhos, inventario, casa e tickets)",
+  "author": "Hogwarts RP",
+  "mafiahub": {
+    "serverScripts": ["server/main.js"],
+    "clientScripts": ["client/main.js"],
+    "files": ["ui/**"],
+    "exports": ["escmenu"],
+    "resourceDependencies": ["hcrp-core", "hcrp-economy"],
+    "errorBehavior": "stop"
+  }
+}

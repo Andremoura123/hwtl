@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Chapeu Seletor - Hogwarts RP</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="app">
+      <section class="panel" aria-labelledby="title">
+        <header class="header">
+          <p class="eyebrow">Cerimonia de Selecao</p>
+          <h1 id="title">O Chapeu Seletor</h1>
+          <p class="lede">Quatro casas. Uma escolha. O castelo esta ouvindo.</p>
+        </header>
+
+        <div id="cards" class="cards" role="list" aria-label="Casas de Hogwarts"></div>
+
+        <footer class="footer">
+          <p id="hint" class="hint">
+            Escolha a casa que guiara sua jornada. A decisao e definitiva.
+          </p>
+
+          <div id="confirm" class="confirm" hidden>
+            <p id="confirm-text" class="confirm-text"></p>
+            <div class="actions">
+              <button id="back" class="btn btn-ghost" type="button">Voltar</button>
+              <button id="seal" class="btn btn-gold" type="button">Confirmar destino</button>
+            </div>
+          </div>
+
+          <p id="error" class="error" role="alert" hidden></p>
+        </footer>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>

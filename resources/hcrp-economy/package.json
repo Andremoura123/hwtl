@@ -1,0 +1,14 @@
+{
+  "name": "hcrp-economy",
+  "version": "0.1.0",
+  "description": "Galeoes, loja, inventario e itens de roleplay do Hogwarts RP",
+  "author": "Hogwarts RP",
+  "mafiahub": {
+    "serverScripts": ["server/main.js"],
+    "clientScripts": ["client/main.js"],
+    "files": ["ui/**"],
+    "exports": ["economy"],
+    "resourceDependencies": ["hcrp-core"],
+    "errorBehavior": "stop"
+  }
+}

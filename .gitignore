@@ -1,0 +1,21 @@
+# Dependências e ferramentas de desenvolvimento
+node_modules/
+package-lock.json
+
+# Runtime do ArcaneMP (baixado à parte)
+*.exe
+*.dll
+*.so
+.packages/
+logs/
+crashdumps/
+
+# Configuração local (contém senha e package-secret)
+server.json
+
+# Dados dos jogadores (nunca versionar)
+data/
+
+# Sistema
+.DS_Store
+Thumbs.db

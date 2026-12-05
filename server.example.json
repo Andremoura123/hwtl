@@ -1,0 +1,20 @@
+{
+  "host": "0.0.0.0",
+  "port": 27015,
+  "map": "",
+  "maxplayers": 10,
+  "server-token": "",
+  "password": "TROQUE-ESTA-SENHA",
+  "package-secret": "TROQUE-ESTE-SEGREDO",
+  "download-url": "",
+  "mod": {
+    "curseforge": {
+      "mods": []
+    },
+    "autoRespawn": true,
+    "broomUpgradeTier": 1,
+    "broomSpeedMultiplier": 1,
+    "gearStatMultiplier": 1,
+    "gearTraits": true
+  }
+}

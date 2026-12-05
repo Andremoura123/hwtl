@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "vendors": [
+    {
+      "id": "ollivander",
+      "characterId": "GerboldOllivander",
+      "fallbackCharacterId": "T3TownspersonMale3",
+      "nativeNames": ["GerboldOllivander"],
+      "shop": "wands",
+      "label": "Gerbold Ollivander",
+      "shopName": "Ollivanders",
+      "subtitle": "Varinhas desde 382 a.C.",
+      "description": "Cada varinha escolhe o bruxo. Escolha a sua com cuidado.",
+      "prompt": "Abrir loja de varinhas",
+      "yaw": 180,
+      "areaId": "Overland"
+    },
+    {
+      "id": "weekes",
+      "characterId": "AlbieWeekes",
+      "fallbackCharacterId": "T3TownspersonMale5",
+      "nativeNames": ["AlbieWeekes"],
+      "shop": "brooms",
+      "label": "Albie Weekes",
+      "shopName": "Spintwitches",
+      "subtitle": "Vassouras e melhorias de voo",
+      "description": "Se voa, conserta. Se nao voa, ele da um jeito.",
+      "prompt": "Abrir loja de vassouras",
+      "yaw": 180,
+      "areaId": "Overland"
+    },
+    {
+      "id": "pippin",
+      "characterId": "PercivalPippin",
+      "fallbackCharacterId": "T3TownspersonMale7",
+      "nativeNames": ["PercivalPippin"],
+      "shop": "potions",
+      "label": "Percival Pippin",
+      "shopName": "J. Pippin's Potions",
+      "subtitle": "Pocoes para todos os males",
+      "description": "Cura, foco, invisibilidade e um ou outro frasco que e melhor nao perguntar.",
+      "prompt": "Abrir loja de pocoes",
+      "yaw": 180,
+      "areaId": "Overland"
+    },
+    {
+      "id": "penny",
+      "characterId": "T3TownspersonFemale4",
+      "fallbackCharacterId": "T3TownspersonMale3",
+      "nativeNames": ["Penny", "Arn", "MarianneMoffett"],
+      "shop": "food",
+      "label": "Penny",
+      "shopName": "Three Broomsticks",
+      "subtitle": "Comidas e bebidas de Hogsmeade",
+      "description": "Cerveja amanteigada, tortas e tudo o que um estudante faminto precisa.",
+      "prompt": "Abrir loja de comidas e bebidas",
+      "yaw": 180,
+      "areaId": "Overland"
+    }
+  ]
+}

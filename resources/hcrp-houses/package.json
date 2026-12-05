@@ -1,0 +1,13 @@
+{
+  "name": "hcrp-houses",
+  "version": "0.1.0",
+  "description": "Cerimonia do Chapeu Seletor e casa RP do jogador",
+  "author": "Hogwarts RP",
+  "mafiahub": {
+    "serverScripts": ["server/main.js"],
+    "clientScripts": ["client/main.js"],
+    "files": ["ui/**"],
+    "resourceDependencies": ["hcrp-core"],
+    "errorBehavior": "stop"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "hcrp-hud",
+  "version": "0.1.0",
+  "description": "HUD permanente do Eldoria RP (identificacao, necessidades, relogio, voz e integracao com minimapa)",
+  "author": "Eldoria RP",
+  "mafiahub": {
+    "serverScripts": ["server/main.js"],
+    "clientScripts": ["client/world.js", "client/main.js"],
+    "files": ["ui/**"],
+    "resourceDependencies": ["hcrp-core", "hcrp-economy", "hcrp-escmenu"],
+    "errorBehavior": "stop"
+  }
+}
+

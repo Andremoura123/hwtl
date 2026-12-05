@@ -1,0 +1,11 @@
+{
+  "name": "hcrp-core",
+  "version": "0.1.0",
+  "description": "Perfis persistentes, spawn, permissoes e configuracao do Hogwarts RP",
+  "author": "Hogwarts RP",
+  "mafiahub": {
+    "serverScripts": ["server/main.js"],
+    "exports": ["store"],
+    "errorBehavior": "stop"
+  }
+}

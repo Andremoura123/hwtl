@@ -1,0 +1,12 @@
+{
+  "name": "hcrp-commands",
+  "version": "0.1.0",
+  "description": "Comandos gerais, administrativos, hora, clima e vassoura do Hogwarts RP",
+  "author": "Hogwarts RP",
+  "mafiahub": {
+    "serverScripts": ["server/main.js"],
+    "clientScripts": ["client/main.js"],
+    "resourceDependencies": ["hcrp-core", "hcrp-chat", "hcrp-houses", "hcrp-economy"],
+    "errorBehavior": "stop"
+  }
+}

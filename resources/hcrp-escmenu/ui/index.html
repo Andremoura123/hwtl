@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Menu - Hogwarts RP</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body class="is-loading">
+    <div class="backdrop" aria-hidden="true"></div>
+    <div class="escmenu" id="escmenu">
+      <canvas id="particles" aria-hidden="true"></canvas>
+      <div class="scrim" aria-hidden="true"></div>
+
+      <aside class="sidebar" aria-label="Menu principal">
+        <div class="sidebar-frame" aria-hidden="true"></div>
+        <header class="sidebar-head">
+          <h1 class="brand">MENU</h1>
+          <div class="brand-rule" aria-hidden="true"><i></i><b>&#9670;</b><i></i></div>
+        </header>
+
+        <nav class="nav" id="nav" aria-label="Se&ccedil;&otilde;es"></nav>
+
+        <footer class="sidebar-foot">
+          <span class="online-dot" aria-hidden="true"></span>
+          <span>Hogwarts RP &middot; Online</span>
+        </footer>
+      </aside>
+
+      <main class="stage">
+        <header class="topbar">
+          <div class="purse purse-gold" id="purseGold" title="Gale&otilde;es">
+            <span class="purse-icon" id="purseGoldIcon" aria-hidden="true"></span>
+            <span class="purse-label">Gale&otilde;es</span>
+            <strong class="purse-value" id="galleonsValue">0</strong>
+          </div>
+          <div class="purse purse-arcane" id="purseGems" title="Gemas Arcanas" hidden>
+            <span class="purse-icon" id="purseGemsIcon" aria-hidden="true"></span>
+            <span class="purse-label">Gemas Arcanas</span>
+            <strong class="purse-value" id="gemsValue">0</strong>
+          </div>
+        </header>
+
+        <section class="view view-mural is-active" id="viewMural" aria-label="Mural do aluno">
+          <article class="board">
+            <div class="board-ornament" aria-hidden="true"></div>
+            <div class="portrait" id="portrait">
+              <div class="portrait-fallback" id="portraitFallback">
+                <svg viewBox="0 0 64 64" aria-hidden="true">
+                  <path d="M32 10c-7.5 0-13 5.6-13 13v4c0 8.5 5.8 15 13 15s13-6.5 13-15v-4c0-7.4-5.5-13-13-13Z" fill="none" stroke="currentColor" stroke-width="1.6"/>
+                  <path d="M10 58c2.6-9.6 11.4-15 22-15s19.4 5.4 22 15" fill="none" stroke="currentColor" stroke-width="1.6"/>
+                </svg>
+                <span class="portrait-initial" id="portraitInitial"></span>
+              </div>
+              <img class="portrait-image" id="portraitImage" alt="Retrato do personagem" hidden />
+              <div class="portrait-corner tl" aria-hidden="true"></div>
+              <div class="portrait-corner tr" aria-hidden="true"></div>
+              <div class="portrait-corner bl" aria-hidden="true"></div>
+              <div class="portrait-corner br" aria-hidden="true"></div>
+            </div>
+
+            <div class="board-main">
+              <p class="board-eyebrow"><i></i> MURAL DO ALUNO <i></i></p>
+              <h2 class="board-name" id="boardName">&mdash;</h2>
+              <p class="board-role" id="boardRole">
+                <span class="role-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="M2 8.5 12 4l10 4.5-10 4.5L2 8.5Z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6 10.8V16c0 1.8 2.7 3 6 3s6-1.2 6-3v-5.2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+                </span>
+                <span id="boardRoleText">N&iacute;vel &mdash;</span>
+              </p>
+              <p class="board-house" id="boardHouseMsg"></p>
+              <p class="board-id">ID <span id="boardId">------</span></p>
+            </div>
+
+            <div class="crest" id="boardCrest" aria-hidden="true"></div>
+          </article>
+
+          <div class="shortcuts" id="shortcuts" aria-label="Atalhos"></div>
+        </section>
+
+        <section class="view view-inventory" id="viewInventory" aria-label="Invent&aacute;rio" hidden></section>
+
+        <section class="view view-detail" id="viewDetail" aria-label="Detalhe" hidden>
+          <header class="detail-head">
+            <button class="back" id="backBtn" type="button">
+              <span aria-hidden="true">&#8249;</span> Mural
+            </button>
+            <div class="detail-heading">
+              <h2 id="detailTitle"></h2>
+              <p id="detailSub"></p>
+            </div>
+            <div class="detail-crest" id="detailCrest" aria-hidden="true"></div>
+          </header>
+          <div class="detail-body" id="detailBody"></div>
+        </section>
+
+        <footer class="stage-foot">
+          <span class="foot-note" id="footNote">Esc fecha</span>
+          <button class="refresh" id="refreshBtn" type="button">Atualizar</button>
+        </footer>
+      </main>
+
+      <div class="toast" id="toast" role="status" hidden></div>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>

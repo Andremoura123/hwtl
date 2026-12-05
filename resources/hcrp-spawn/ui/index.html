@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hogwarts RP - Seleção de Spawn</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="spawn-overlay" id="spawnOverlay" aria-hidden="true">
+      <main class="spawn-container" role="dialog" aria-modal="true" aria-label="Seleção de local de spawn">
+        <header class="spawn-header">
+          <h1>Bem-vindo a Hogwarts RP</h1>
+          <p class="spawn-subtitle">Escolha onde deseja aparecer</p>
+        </header>
+
+        <section class="spawn-options" id="spawnOptions" aria-label="Opções de spawn">
+          <!-- Opções inseridas dinamicamente pelo JS -->
+        </section>
+
+        <footer class="spawn-footer">
+          <p class="spawn-hint">Clique em um local para confirmar</p>
+        </footer>
+      </main>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>

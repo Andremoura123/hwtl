@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ACCIO RP - HUD</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="hud" id="hudRoot" aria-label="HUD ACCIO RP">
+      <!-- Canto Superior Esquerdo: Identificacao do Jogador -->
+      <section class="player-wrap" aria-label="Identificacao do jogador">
+        <div class="player-crest" id="playerCrest" aria-hidden="true"></div>
+
+        <div class="player-card">
+          <div class="card-corner tl" aria-hidden="true"></div>
+          <div class="card-corner tr" aria-hidden="true"></div>
+          <div class="card-corner bl" aria-hidden="true"></div>
+          <div class="card-corner br" aria-hidden="true"></div>
+
+          <div class="player-info">
+            <div class="player-header">
+              <h1 class="player-name" id="playerName">Estudante</h1>
+              <p class="player-level" id="playerLevel">N&Iacute;VEL 1</p>
+            </div>
+
+            <div class="health-row" aria-label="Vida">
+              <span class="health-label">VIDA</span>
+              <div class="health-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" id="healthTrack">
+                <div class="health-fill" id="healthFill"></div>
+              </div>
+              <span class="health-pct" id="healthPercent">100%</span>
+            </div>
+
+            <div class="xp-row">
+              <span class="xp-label">XP</span>
+              <div class="xp-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="xpTrack">
+                <div class="xp-fill" id="xpFill"></div>
+              </div>
+              <span class="xp-pct" id="xpPercent">0%</span>
+            </div>
+
+            <div class="galleons-row">
+              <span class="coin-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="8.5" fill="url(#coinGrad)" stroke="#70511a" stroke-width="1.3" />
+                  <circle cx="12" cy="12" r="6" fill="none" stroke="#fff2bd" stroke-width="0.9" opacity="0.65" />
+                  <path d="M12 7.8v8.4M9.8 10h4.4" stroke="#5b3f10" stroke-width="1.4" stroke-linecap="round" />
+                  <defs>
+                    <linearGradient id="coinGrad" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stop-color="#f7df94" />
+                      <stop offset="55%" stop-color="#c99b3b" />
+                      <stop offset="100%" stop-color="#87611d" />
+                    </linearGradient>
+                  </defs>
+                </svg>
+              </span>
+              <span class="galleons-value" id="galleonsValue">0</span>
+            </div>
+          </div>
+
+          <div class="quick-slots" id="quickSlots" aria-label="Atalhos rapidos">
+            <div class="diamond-slot is-empty" id="slot0" title="Atalho F1">
+              <span class="diamond-inner" id="slotIcon0"></span>
+            </div>
+            <div class="diamond-slot is-empty" id="slot1" title="Atalho F2">
+              <span class="diamond-inner" id="slotIcon1"></span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Centro Superior: Identidade do Servidor -->
+      <header class="server-brand" aria-label="ACCIO">
+        <span class="brand-title">ACCIO</span>
+      </header>
+
+      <!-- Canto Superior Direito: Relogio, Data, Populacao e 4 Indicadores -->
+      <section class="world-cluster" aria-label="Informacoes do mundo e necessidades">
+        <div class="world-clock" id="worldClock">00:00</div>
+        <div class="world-date" id="worldDate">
+          <span class="date-star" aria-hidden="true">&#10022;</span>
+          <span id="worldDateText">11 DE FEVEREIRO DE 1920</span>
+        </div>
+        <div class="world-pop" id="worldPop">
+          <span class="pop-dot" aria-hidden="true"></span>
+          <span>H&Aacute; <strong id="onlineCount">0</strong> DE <strong id="registeredCount">0</strong> ESTUDANTES NO CASTELO</span>
+        </div>
+
+        <div class="needs-row" aria-label="Necessidades e atributos">
+          <div class="need-item is-hunger" id="needHunger" data-state="normal" title="Fome">
+            <span class="need-icon need-icon-plate" aria-hidden="true">
+              <i class="need-icon-outline"></i>
+              <i class="need-icon-fill"></i>
+            </span>
+            <span class="need-val" id="hungerVal">100</span>
+          </div>
+
+          <div class="need-item is-thirst" id="needThirst" data-state="normal" title="Sede">
+            <span class="need-icon need-icon-drop" aria-hidden="true">
+              <i class="need-icon-outline"></i>
+              <i class="need-icon-fill"></i>
+            </span>
+            <span class="need-val" id="thirstVal">100</span>
+          </div>
+
+          <div class="need-item is-health" id="needHealth" data-state="normal" title="Vida">
+            <span class="need-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path d="M12 3.2 19.2 6v5.7c0 4.6-3 8.1-7.2 9.5-4.2-1.4-7.2-4.9-7.2-9.5V6L12 3.2Z" fill="currentColor" stroke="rgba(0,0,0,0.45)" stroke-width="1" stroke-linejoin="round" />
+                <path d="M12 6.8v9.4M8.5 10.7h7" stroke="#181c22" stroke-width="1.3" stroke-linecap="round" opacity="0.7" />
+              </svg>
+            </span>
+            <span class="need-val" id="healthVal">100</span>
+          </div>
+
+          <div class="need-item is-defense" id="needDefense" data-state="normal" title="Defesa">
+            <span class="need-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path d="M9.6 3.8h4.8v2.1h-4.8z" fill="currentColor" opacity="0.85" />
+                <path d="M10.4 5.9v3.3L6.6 16c-.9 1.6.1 3.6 2 3.6h6.8c1.9 0 2.9-2 2-3.6l-3.8-6.8V5.9" fill="currentColor" stroke="rgba(0,0,0,0.45)" stroke-width="1" stroke-linejoin="round" />
+                <path d="M8.3 15.2h7.4" stroke="#d8fffa" stroke-width="1.1" opacity="0.6" />
+              </svg>
+            </span>
+            <span class="need-val" id="defenseVal">0</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Canto Inferior Direito: Voz e Atalho HOME -->
+      <section class="voice-cluster" id="voiceCluster" aria-label="Comunicacao por voz">
+        <span class="mic-icon" id="micIcon" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <rect x="9" y="3.5" width="6" height="10.2" rx="3" fill="none" stroke="currentColor" stroke-width="1.7" />
+            <path d="M5.8 11.4a6.2 6.2 0 0 0 12.4 0M12 17.6v3M8.8 20.6h6.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+          </svg>
+        </span>
+
+        <div class="voice-bars" id="voiceBars" aria-hidden="true">
+          <i class="vbar"></i>
+          <i class="vbar"></i>
+          <i class="vbar"></i>
+        </div>
+
+        <span class="voice-mode" id="voiceMode">NORMAL</span>
+        <span class="voice-sep" aria-hidden="true">&middot;</span>
+        <span class="voice-range" id="voiceRange">15 M</span>
+
+        <span class="home-badge" id="homeBadge" title="Pressione HOME para alternar o alcance da voz">HOME</span>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>
+

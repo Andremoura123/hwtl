@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="choco" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8a4a28"/>
+      <stop offset=".55" stop-color="#542612"/>
+      <stop offset="1" stop-color="#2a160c"/>
+    </linearGradient>
+    <linearGradient id="frosting" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a86a3a"/>
+      <stop offset="1" stop-color="#5a2e16"/>
+    </linearGradient>
+  </defs>
+  <path d="M14 27h36v13c0 8-6 14-14 14h-8c-8 0-14-6-14-14Z" fill="url(#choco)" stroke="#2a160c" stroke-width="2"/>
+  <ellipse cx="32" cy="27.5" rx="18" ry="5.5" fill="#4a2614" stroke="#2a160c" stroke-width="1.5"/>
+  <path d="M14 27c3-2 7-3 10-3 3 0 4 1 8 1s5-1 8-1c3 0 7 1 10 3-2 3-6 4-18 4S16 30 14 27Z" fill="url(#frosting)" stroke="#2a160c" stroke-width="1.3"/>
+  <path d="M18 30c0 3 1 5 3 7M28 31c0 4 1 6 3 8M39 30c0 3 .5 5 2 7M46 29c0 2-.5 4-2 6" stroke="#5a2e16" stroke-width="2.2" stroke-linecap="round" opacity=".75"/>
+  <path d="M13 29H9a4 4 0 0 0 0 8h4M51 29h4a4 4 0 0 1 0 8h-4" fill="none" stroke="#2a160c" stroke-width="2"/>
+  <g fill="#f3cf6a" stroke="#8a6516" stroke-width=".8">
+    <path d="m24 18 1 2.2 2.4.3-1.8 1.6.5 2.4-2.1-1.2-2.1 1.2.5-2.4-1.8-1.6 2.4-.3Z"/>
+    <path d="m38 16 .8 1.8 2 .2-1.5 1.3.4 2-1.7-1-1.7 1 .4-2-1.5-1.3 2-.2Z"/>
+  </g>
+  <circle cx="32" cy="35" r="1.4" fill="#8a4a28" opacity=".8"/>
+  <circle cx="25" cy="39" r="1" fill="#8a4a28" opacity=".6"/>
+  <circle cx="39" cy="40" r="1.2" fill="#8a4a28" opacity=".7"/>
+</svg>
