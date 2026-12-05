@@ -3,6 +3,8 @@
  * ------------------------------------------------------------------
  * Tela de seleção de spawn exibida quando o jogador entra no servidor.
  * Permite escolher entre última localização e locais pré-definidos.
+ * O cliente só desenha e envia o id escolhido; o servidor (hcrp-core)
+ * resolve as coordenadas e faz o teleporte.
  */
 
 const RESOURCE_NAME = "hcrp-spawn";
@@ -11,18 +13,49 @@ const UI_URL = "fw://resources/hcrp-spawn/ui/index.html";
 /** @type {number|null} */
 let view = null;
 let viewReady = false;
+/** Dados recebidos do servidor, entregues à UI quando ela avisar que está pronta. */
+/** @type {unknown} */
+let pendingData = null;
+let selectionSent = false;
+
+function destroyView() {
+  if (view !== null) {
+    try {
+      Web.destroyView(view);
+    } catch (error) {
+      console.warn(`[${RESOURCE_NAME}] Erro ao destruir view.`, error);
+    }
+  }
+  view = null;
+  viewReady = false;
+}
+
+function flushPendingData() {
+  if (view === null || !viewReady || pendingData === null) return;
+  try {
+    Web.emit(view, "hcrp-spawn:show", pendingData);
+  } catch (error) {
+    console.warn(`[${RESOURCE_NAME}] Falha ao enviar dados para a UI.`, error);
+  }
+}
 
 /**
- * @param {string} eventName
- * @param {unknown} payload
+ * Extrai o locationId do payload da UI. O Web.on entrega JSON já parseado,
+ * mas aceitamos string por segurança.
+ * @param {unknown} data
+ * @returns {string}
  */
-function sendToView(eventName, payload) {
-  if (view === null || !viewReady) return;
-  try {
-    Web.emit(view, eventName, payload);
-  } catch (error) {
-    console.warn(`[${RESOURCE_NAME}] Falha ao enviar '${eventName}' para a UI.`, error);
+function readLocationId(data) {
+  /** @type {any} */
+  let parsed = data;
+  if (typeof parsed === "string") {
+    try {
+      parsed = JSON.parse(parsed);
+    } catch {
+      return parsed;
+    }
   }
+  return parsed && typeof parsed.locationId === "string" ? parsed.locationId : "";
 }
 
 function initView() {
@@ -38,44 +71,22 @@ function initView() {
   Web.on(view, "hcrp-spawn:ready", () => {
     viewReady = true;
     console.log(`[${RESOURCE_NAME}] UI pronta`);
+    flushPendingData();
   });
 
   Web.on(view, "hcrp-spawn:select", (data) => {
-    let locationId = "";
-    if (data && typeof data === "object" && typeof data.locationId === "string") {
-      locationId = data.locationId;
-    } else if (typeof data === "string") {
-      try {
-        const parsed = JSON.parse(data);
-        locationId = parsed.locationId || "";
-      } catch {
-        locationId = data;
-      }
-    }
-    if (locationId.length > 0) {
-      Events.emitServer("hcrp-spawn:select", JSON.stringify({ locationId }));
-      // Esconde a UI após seleção
-      if (view !== null) {
-        try {
-          Web.hideView(view);
-        } catch (e) {
-          // Ignora
-        }
-      }
-    }
-  });
-}
+    if (selectionSent) return;
+    const locationId = readLocationId(data);
+    if (locationId.length === 0) return;
 
-function destroyView() {
-  if (view !== null) {
-    try {
-      Web.destroyView(view);
-    } catch (error) {
-      console.warn(`[${RESOURCE_NAME}] Erro ao destruir view.`, error);
-    }
-    view = null;
-    viewReady = false;
-  }
+    selectionSent = true;
+    Events.emitServer("hcrp-spawn:select", { locationId });
+
+    // Fecha a tela (destruir libera o foco/mouse; só esconder podia deixar
+    // a view focada segurando o input do jogo).
+    destroyView();
+    pendingData = null;
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -84,15 +95,14 @@ function destroyView() {
 
 Events.on("hcrp-spawn:open", (spawnData) => {
   console.log(`[${RESOURCE_NAME}] Recebido dados de spawn:`, JSON.stringify(spawnData));
-  initView();
+  pendingData = spawnData;
+  selectionSent = false;
 
-  // Aguarda a view estar pronta e envia os dados
-  const waitForReady = setInterval(() => {
-    if (viewReady) {
-      clearInterval(waitForReady);
-      sendToView("hcrp-spawn:show", spawnData);
-    }
-  }, 50);
+  if (view !== null && viewReady) {
+    flushPendingData();
+    return;
+  }
+  initView();
 });
 
 Events.on("resourceStart", (resourceName) => {

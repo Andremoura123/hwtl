@@ -761,6 +761,11 @@ Events.on("playerConnect", (player) => {
     } : null,
   };
 
+  // A escolha so e aceita uma vez por conexao (ver hcrp-spawn:select).
+  spawnPending.add(player.id);
+  pendingTeleports.delete(player.id);
+  worldLoaded.delete(player.id);
+
   player.emit("hcrp-spawn:open", JSON.stringify(spawnData));
 
   Chat.sendToPlayer(player, `Bem-vindo(a) a Hogwarts, ${player.nickname}!`, {
@@ -789,21 +794,27 @@ Events.on("playerDisconnect", (player) => {
   const profile = ensureProfile(player);
   profile.lastSeen = Date.now();
 
-  // Tenta salvar a última posição conhecida (pode não estar disponível no disconnect)
+  // Tenta salvar a última posição conhecida (pode não estar disponível no disconnect).
+  // player.location() traz o yaw em graus; player.rotation e um quaternion,
+  // entao rotation.z NAO e o yaw (era o que deixava o personagem virado errado).
   try {
-    const pos = player.position;
-    const rot = player.rotation;
-    if (pos && typeof pos.x === "number" && typeof pos.y === "number" && typeof pos.z === "number") {
+    const loc = typeof player.location === "function" ? player.location() : null;
+    const pos = loc || player.position;
+    if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && Number.isFinite(pos.z)) {
       profile.lastPosition = {
         x: Math.round(pos.x),
         y: Math.round(pos.y),
         z: Math.round(pos.z),
-        yaw: rot && typeof rot.z === "number" ? rot.z : 0,
+        yaw: loc && Number.isFinite(loc.yaw) ? loc.yaw : 0,
       };
     }
   } catch (e) {
     // Ignora se não conseguir obter posição
   }
+
+  spawnPending.delete(player.id);
+  pendingTeleports.delete(player.id);
+  worldLoaded.delete(player.id);
 
   dirty = true;
 
@@ -886,67 +897,150 @@ function isAdminById(accountId) {
 // ---------------------------------------------------------------------------
 
 /**
+ * Jogadores que receberam a tela de spawn e ainda nao escolheram.
+ * Sem isso o cliente poderia reenviar "hcrp-spawn:select" a qualquer momento
+ * e se teleportar de graca (o payload vindo do cliente nao e confiavel).
+ * @type {Set<number>}
+ */
+const spawnPending = new Set();
+
+/**
+ * Destino escolhido antes do mundo do jogador terminar de carregar.
+ * O teleporte e feito assim que chegar o evento loadingFinished.
+ * @type {Map<number, { id: string, x: number, y: number, z: number, yaw: number }>}
+ */
+const pendingTeleports = new Map();
+
+/**
+ * Jogadores cujo mundo ja carregou (loadingFinished) nesta conexao.
+ * @type {Set<number>}
+ */
+const worldLoaded = new Set();
+
+/**
+ * @param {Player} player
+ * @returns {boolean}
+ */
+function isWorldLoaded(player) {
+  if (worldLoaded.has(player.id)) return true;
+  try {
+    // location() e null ate o cliente chegar num mundo jogavel.
+    return typeof player.location === "function" && player.location() !== null;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Resolve o id escolhido para coordenadas. Nunca usa coordenadas do cliente.
+ * @param {Player} player
+ * @param {string} locationId
+ * @returns {{ id: string, x: number, y: number, z: number, yaw: number }}
+ */
+function resolveSpawnLocation(player, locationId) {
+  const profile = ensureProfile(player);
+
+  if (locationId === "last" && profile.lastPosition) {
+    const last = profile.lastPosition;
+    return { id: "last", x: last.x, y: last.y, z: last.z, yaw: Number(last.yaw) || 0 };
+  }
+
+  const configLoc = config.spawnLocations.find((loc) => loc.id === locationId);
+  if (configLoc) {
+    return { id: configLoc.id, x: configLoc.x, y: configLoc.y, z: configLoc.z, yaw: configLoc.yaw };
+  }
+
+  // Fallback para spawn padrão
+  return { id: "default", x: config.spawn.x, y: config.spawn.y, z: config.spawn.z, yaw: config.spawn.yaw };
+}
+
+/**
+ * Teleporta o jogador e registra o resultado (status 0 = sucesso).
+ * @param {Player} player
+ * @param {{ id: string, x: number, y: number, z: number, yaw: number }} location
+ */
+function teleportToSpawn(player, location) {
+  const nickname = player.nickname;
+  player
+    .teleportAsync(location.x, location.y, location.z, { yaw: location.yaw, snapToGround: true })
+    .then((completion) => {
+      if (completion.status === 0) {
+        console.log(`[${RESOURCE_NAME}] ${nickname} spawnou em ${location.id}.`);
+        return;
+      }
+      console.warn(
+        `[${RESOURCE_NAME}] Teleporte de ${nickname} para ${location.id} falhou (status=${completion.status}: ` +
+          "1 substituido, 2 indisponivel, 3 mundo mudou, 4 falhou, 5 timeout)."
+      );
+      Chat.sendToPlayer(player, "Nao foi possivel te levar ao local escolhido. Use /ajuda ou chame um admin.", {
+        author: "Hogwarts RP",
+        color: 0xff6b6bff,
+      });
+    })
+    .catch(() => {
+      // Jogador desconectou antes do teleporte terminar.
+    });
+}
+
+/**
  * Define o spawn do jogador com base na seleção do cliente.
  * @param {Player} player
  * @param {string} locationId
  */
 function handleSpawnSelection(player, locationId) {
-  const profile = ensureProfile(player);
+  const location = resolveSpawnLocation(player, locationId);
 
-  /** @type {{ x: number, y: number, z: number, yaw: number }} */
-  let location;
-
-  // Procura na lista de locais configurados
-  const configLoc = config.spawnLocations.find((loc) => loc.id === locationId);
-  if (configLoc) {
-    location = { x: configLoc.x, y: configLoc.y, z: configLoc.z, yaw: configLoc.yaw };
-  }
-
-  // Se for "last", usa a última posição salva
-  if (locationId === "last" && profile.lastPosition) {
-    location = {
-      x: profile.lastPosition.x,
-      y: profile.lastPosition.y,
-      z: profile.lastPosition.z,
-      yaw: profile.lastPosition.yaw,
-    };
-  }
-
-  // Fallback para spawn padrão
-  if (!location) {
-    location = config.spawn;
-  }
-
+  // Respawns (morte, etc.) desta conexao voltam para o local escolhido.
   player.setSpawn({
     position: { x: location.x, y: location.y, z: location.z },
     yaw: location.yaw,
   });
 
-  // Move o jogador imediatamente para o local escolhido
-  try {
-    player.teleport(location.x, location.y, location.z, { yaw: location.yaw, snapToGround: true });
-  } catch (e) {
-    console.warn(`[${RESOURCE_NAME}] Falha ao teleportar ${player.nickname}:`, e);
+  if (isWorldLoaded(player)) {
+    teleportToSpawn(player, location);
+  } else {
+    // Escolheu ainda na tela de carregamento: teleporte imediato seria
+    // recusado (status 2). Guarda e executa no loadingFinished.
+    pendingTeleports.set(player.id, location);
   }
 
-  console.log(`[${RESOURCE_NAME}] ${player.nickname} escolheu spawn: ${locationId} (${location.x}, ${location.y}, ${location.z})`);
+  console.log(
+    `[${RESOURCE_NAME}] ${player.nickname} escolheu spawn: ${locationId} (${location.x}, ${location.y}, ${location.z})`
+  );
 }
 
-Events.on("hcrp-spawn:select", (/** @type {Player} */ player, /** @type {unknown} */ payload) => {
-  let locationId = "";
-  if (typeof payload === "string") {
+Events.on("loadingFinished", (player) => {
+  worldLoaded.add(player.id);
+  const location = pendingTeleports.get(player.id);
+  if (!location) return;
+  pendingTeleports.delete(player.id);
+  teleportToSpawn(player, location);
+});
+
+// IMPORTANTE: eventos enviados pelo cliente com Events.emitServer so chegam em
+// handlers registrados com Events.onClient (namespace isolado). Com Events.on
+// o servidor nunca recebia a escolha e o jogador ficava parado no spawn padrao.
+Events.onClient("hcrp-spawn:select", (player, payload) => {
+  if (!spawnPending.has(player.id)) {
+    console.warn(`[${RESOURCE_NAME}] ${player.nickname} enviou hcrp-spawn:select sem tela de spawn aberta; ignorado.`);
+    return;
+  }
+
+  /** @type {any} */
+  let data = payload;
+  if (typeof data === "string") {
     try {
-      const parsed = JSON.parse(payload);
-      locationId = parsed.locationId || "";
+      data = JSON.parse(data);
     } catch {
-      locationId = "";
+      data = null;
     }
-  } else if (payload && typeof payload === "object" && typeof payload.locationId === "string") {
-    locationId = payload.locationId;
   }
-  if (locationId.length > 0) {
-    handleSpawnSelection(player, locationId);
-  }
+
+  const locationId = data && typeof data.locationId === "string" ? data.locationId.trim() : "";
+  if (locationId.length === 0 || locationId.length > 64) return;
+
+  spawnPending.delete(player.id);
+  handleSpawnSelection(player, locationId);
 });
 
 // ---------------------------------------------------------------------------

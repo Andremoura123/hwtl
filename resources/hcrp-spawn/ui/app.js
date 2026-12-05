@@ -10,6 +10,7 @@ const el = {
 };
 
 let currentSpawnData = null;
+let selectionLocked = false;
 
 /**
  * @param {string} raw
@@ -112,6 +113,13 @@ function escapeHtml(text) {
  * @param {string} locationId
  */
 function selectLocation(locationId) {
+  // Evita clique duplo: a escolha só pode ser enviada uma vez.
+  if (selectionLocked) return;
+  selectionLocked = true;
+  el.options.querySelectorAll("button").forEach((b) => {
+    /** @type {HTMLButtonElement} */ (b).disabled = true;
+  });
+
   // Usar callEvent - esse é o método padrão do framework fw/ArcaneMP
   // para comunicação entre a Web View e o cliente.
   // Outros resources (hcrp-houses, hcrp-escmenu, etc) utilizam o mesmo padrão.
@@ -140,6 +148,7 @@ function selectLocation(locationId) {
  */
 function showSpawnSelector(data) {
   currentSpawnData = data;
+  selectionLocked = false;
   el.options.innerHTML = "";
 
   const locations = [];
