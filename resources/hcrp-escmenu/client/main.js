@@ -2,8 +2,10 @@
  * hcrp-escmenu (cliente)
  * ------------------------------------------------------------------
  * Substitui o Guia de Campo (menu ESC) por uma Web View propria.
- *   - segura o menu nativo fechado (Game.setPauseMenuEnabled);
- *   - abre/fecha a nossa interface com ESC;
+ *   - bloqueia as abas nativas do Guia de Campo (so o mapa fica, na tecla M)
+ *     e as telas nativas de T e Tab;
+ *   - abre/fecha a nossa interface com ESC, e com I direto no inventario;
+ *   - libera as Configuracoes nativas so quando o jogador pede pelo menu;
  *   - envia ao servidor apenas dados reais do cliente (magias, XP,
  *     desafios) para completar o mural.
  */
@@ -20,20 +22,54 @@ let portraitData = null;
 /** @type {any} */
 let portraitTimer = null;
 
-// Liberamos o menu do Field Guide para que o hotkey do mapa (pagina "map") abra.
-// O ESC continua sendo capturado pelo bind do proprio menu (abaixo).
-try {
-  Game.setPauseMenuEnabled(true);
-} catch (error) {
-  console.warn(`[${RESOURCE_NAME}] Nao foi possivel liberar o menu ESC nativo.`, error);
+// ---------------------------------------------------------------------------
+// Interfaces nativas
+// ---------------------------------------------------------------------------
+// O Guia de Campo nativo continua ligado so para o MAPA (tecla M). Todas as
+// outras abas ficam bloqueadas; Configuracoes so e liberada por um instante,
+// quando o jogador pede pelo botao da nossa pagina de configuracoes.
+// Inventario (I) e ESC sao do nosso menu. T (editor de magias) e Tab (roda de
+// ferramentas) ficam bloqueados.
+
+/** Abas do Guia de Campo que o jogador nunca acessa. */
+const BLOCKED_PAGES = /** @type {const} */ ([
+  "inventory",
+  "gear",
+  "talents",
+  "quests",
+  "mail",
+  "collections",
+  "challenges",
+]);
+
+/**
+ * @param {string} label
+ * @param {() => void} action
+ */
+function tryNative(label, action) {
+  try {
+    action();
+  } catch (error) {
+    console.warn(`[${RESOURCE_NAME}] Falha ao ${label}.`, error);
+  }
 }
 
-// Missoes ficam desativadas no servidor: esconde a pagina do Guia de Campo.
-try {
-  Game.setMenuPageEnabled("quests", false);
-} catch (error) {
-  console.warn(`[${RESOURCE_NAME}] Nao foi possivel desativar a pagina de missoes.`, error);
+/**
+ * Modo normal: so o mapa liberado. Modo configuracoes: so Configuracoes liberada.
+ * @param {"map"|"settings"} mode
+ */
+function applyNativePages(mode) {
+  tryNative("ajustar a aba Mapa", () => Game.setMenuPageEnabled("map", mode === "map"));
+  tryNative("ajustar a aba Configuracoes", () => Game.setMenuPageEnabled("settings", mode === "settings"));
 }
+
+tryNative("liberar o Guia de Campo", () => Game.setPauseMenuEnabled(true));
+for (const page of BLOCKED_PAGES) {
+  tryNative(`bloquear a aba ${page}`, () => Game.setMenuPageEnabled(page, false));
+}
+applyNativePages("map");
+tryNative("bloquear o editor de magias (T)", () => Game.setActionScreenEnabled(false));
+tryNative("bloquear a roda de ferramentas (Tab)", () => Game.setToolWheelEnabled(false));
 
 /**
  * Dados que so o cliente conhece: conjuntos de magias, progressao e desafios.
@@ -192,7 +228,16 @@ function destroyView() {
   Events.emit("hcrp-escmenu:visibility", false);
 }
 
-function openMenu() {
+/**
+ * Pagina pedida antes da UI ficar pronta (ex.: tecla I abre direto no inventario).
+ * @type {string|null}
+ */
+let pendingPage = null;
+
+/**
+ * @param {string} [page] Pagina para abrir direto; sem ela abre no mural.
+ */
+function openMenu(page) {
   if (view !== null) {
     requestSnapshot();
     ensurePortrait();
@@ -203,6 +248,7 @@ function openMenu() {
     } catch {
       // A view sera recriada no proximo ESC se tiver sido fechada.
     }
+    if (page) sendToView("hcrp-escmenu:page", { page });
     return;
   }
 
@@ -215,6 +261,7 @@ function openMenu() {
     view = null;
     return;
   }
+  pendingPage = page || null;
 
   Web.on(view, "hcrp-escmenu:ready", () => {
     requestSnapshot();
@@ -222,6 +269,14 @@ function openMenu() {
     if (pendingSnapshot !== null) {
       sendToView("hcrp-escmenu:data", pendingSnapshot);
     }
+    if (pendingPage !== null) {
+      sendToView("hcrp-escmenu:page", { page: pendingPage });
+      pendingPage = null;
+    }
+  });
+
+  Web.on(view, "hcrp-escmenu:nativeSettings", () => {
+    armNativeSettings();
   });
 
   Web.on(view, "hcrp-escmenu:refresh", () => {
@@ -276,31 +331,198 @@ function toggleMenu() {
 
 Events.on("hcrp-escmenu:toggle", toggleMenu);
 
+// ---------------------------------------------------------------------------
+// Teclas: ESC, I e M
+// ---------------------------------------------------------------------------
+// O ESC normalmente fica "engolido" (o jogo nao ve a tecla) e abre o nosso
+// menu. Enquanto uma tela nativa esta aberta (mapa ou configuracoes), o ESC
+// e devolvido ao jogo para que ele feche essa tela.
+//
+// A API nao avisa quando o Guia de Campo nativo abre ou fecha, entao o estado
+// e acompanhado pelas teclas. Se o jogador fechar a tela de outro jeito
+// (clique em "Voltar", viagem rapida), o estado volta ao normal assim que o
+// personagem se mexer.
+
+/** @type {string|null} */
+let escKeyName = null;
+let escSwallowed = false;
+
+/**
+ * "none": nenhuma tela nativa aberta (ESC abre o nosso menu).
+ * "map": mapa nativo aberto pela tecla M.
+ * "settingsArmed": botao de configuracoes clicado, esperando o ESC.
+ * "settings": configuracoes nativas abertas.
+ * @type {"none"|"map"|"settingsArmed"|"settings"}
+ */
+let nativeState = "none";
+/** @type {any} */
+let nativeWatchTimer = null;
+/** @type {any} */
+let nativeArmTimer = null;
+/** @type {{ x: number, y: number, z: number }|null} */
+let nativeAnchor = null;
+
+/** Distancia (cm) que o personagem precisa andar para considerarmos a tela nativa fechada. */
+const NATIVE_MOVE_RESET_CM = 300;
+/** Tempo para o jogador apertar ESC depois de clicar em "Configuracoes do jogo". */
+const NATIVE_SETTINGS_ARM_MS = 15000;
+
+/**
+ * @param {boolean} swallowed
+ */
+function setEscSwallowed(swallowed) {
+  if (escKeyName === null || escSwallowed === swallowed) return;
+  const keyName = escKeyName;
+  tryNative(swallowed ? "bloquear o ESC no jogo" : "devolver o ESC ao jogo", () =>
+    Game.setKeySwallowed(keyName, swallowed)
+  );
+  escSwallowed = swallowed;
+}
+
+function readLocalPosition() {
+  try {
+    const pos = LocalPlayer.getPosition();
+    return pos && Number.isFinite(pos.x) ? { x: pos.x, y: pos.y, z: pos.z } : null;
+  } catch {
+    return null;
+  }
+}
+
+function stopNativeTimers() {
+  if (nativeWatchTimer !== null) {
+    clearInterval(nativeWatchTimer);
+    nativeWatchTimer = null;
+  }
+  if (nativeArmTimer !== null) {
+    clearTimeout(nativeArmTimer);
+    nativeArmTimer = null;
+  }
+  nativeAnchor = null;
+}
+
+/** Reseta o estado se o personagem andar: a tela nativa ja foi fechada. */
+function watchNativeClose() {
+  stopNativeTimers();
+  nativeAnchor = readLocalPosition();
+  nativeWatchTimer = setInterval(() => {
+    const pos = readLocalPosition();
+    if (!pos) return;
+    if (!nativeAnchor) {
+      nativeAnchor = pos;
+      return;
+    }
+    const moved = Math.hypot(pos.x - nativeAnchor.x, pos.y - nativeAnchor.y, pos.z - nativeAnchor.z);
+    if (moved > NATIVE_MOVE_RESET_CM) leaveNative();
+  }, 500);
+}
+
+/** Volta ao modo normal: so o mapa liberado e ESC com o nosso menu. */
+function leaveNative() {
+  nativeState = "none";
+  stopNativeTimers();
+  // Espera a tecla que fechou a tela chegar ao jogo antes de engolir o ESC
+  // de novo e trocar as abas liberadas.
+  setTimeout(() => {
+    if (nativeState !== "none") return;
+    applyNativePages("map");
+    setEscSwallowed(true);
+  }, 150);
+}
+
+/** Botao "Configuracoes do jogo": libera so Configuracoes e pede o ESC. */
+function armNativeSettings() {
+  destroyView();
+  stopNativeTimers();
+  applyNativePages("settings");
+  setEscSwallowed(false);
+  nativeState = "settingsArmed";
+  Game.notify("Pressione ESC para abrir as configuracoes do jogo.");
+  nativeArmTimer = setTimeout(() => {
+    if (nativeState !== "settingsArmed") return;
+    leaveNative();
+    Game.notify("Tempo esgotado. Abra o menu e clique em Configuracoes do jogo de novo.");
+  }, NATIVE_SETTINGS_ARM_MS);
+}
+
+function onEscPressed() {
+  switch (nativeState) {
+    case "map":
+    case "settings":
+      // Este ESC chega ao jogo e fecha a tela nativa.
+      leaveNative();
+      return;
+    case "settingsArmed":
+      // Este ESC chega ao jogo e abre o Guia so com Configuracoes.
+      nativeState = "settings";
+      watchNativeClose();
+      return;
+    default:
+      toggleMenu();
+  }
+}
+
+function onMapKeyPressed() {
+  // Com o nosso menu aberto a UI tem o foco e esta tecla nem chega aqui.
+  if (view !== null) return;
+  if (nativeState === "none") {
+    nativeState = "map";
+    setEscSwallowed(false);
+    watchNativeClose();
+  } else if (nativeState === "map") {
+    // M de novo fecha o mapa nativo.
+    leaveNative();
+  }
+}
+
+function onInventoryKeyPressed() {
+  // Com uma tela nativa aberta, I nao faz nada (a aba Inventario nativa esta bloqueada).
+  if (nativeState !== "none") return;
+  openMenu("inventario");
+}
+
 // O runtime aceita nomes fisicos de tecla; tentamos as duas grafias usuais.
-let escBound = false;
 for (const keyName of ["escape", "esc"]) {
   try {
-    if (Key.bind(keyName, "down", toggleMenu)) {
-      escBound = true;
+    if (Key.bind(keyName, "down", onEscPressed)) {
+      escKeyName = keyName;
       break;
     }
   } catch {
     // Tenta o proximo nome.
   }
 }
-if (!escBound) {
+if (escKeyName === null) {
   console.warn(`[${RESOURCE_NAME}] Nao foi possivel vincular ESC.`);
+} else {
+  // Tira o ESC do jogo: sem isso o Guia de Campo nativo abria junto, atras do nosso menu.
+  setEscSwallowed(true);
 }
+
+tryNative("vincular a tecla I", () => Key.bind("i", "down", onInventoryKeyPressed));
+// A aba Inventario nativa ja esta bloqueada; engolir o I garante que o jogo nao reaja.
+tryNative("bloquear o I no jogo", () => Game.setKeySwallowed("i", true));
+// O M NAO e engolido: o jogo precisa dele para abrir e fechar o mapa nativo.
+tryNative("vincular a tecla M", () => Key.bind("m", "down", onMapKeyPressed));
 
 Events.on("resourceStop", (resourceName) => {
   if (resourceName !== RESOURCE_NAME) return;
   destroyView();
-  try {
+  stopNativeTimers();
+  // O runtime ja libera estas travas ao parar o resource; desfazemos por garantia.
+  tryNative("restaurar o Guia de Campo", () => {
     Game.setPauseMenuEnabled(true);
-    Game.setMenuPageEnabled("quests", true);
+    for (const page of BLOCKED_PAGES) Game.setMenuPageEnabled(page, true);
+    Game.setMenuPageEnabled("map", true);
+    Game.setMenuPageEnabled("settings", true);
+    Game.setActionScreenEnabled(true);
+    Game.setToolWheelEnabled(true);
+  });
+  tryNative("liberar as teclas", () => {
+    if (escKeyName !== null) Game.setKeySwallowed(escKeyName, false);
+    Game.setKeySwallowed("i", false);
     Key.unbind("escape");
     Key.unbind("esc");
-  } catch {
-    // O runtime ja libera as travas ao parar o resource.
-  }
+    Key.unbind("i");
+    Key.unbind("m");
+  });
 });

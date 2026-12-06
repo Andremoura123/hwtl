@@ -1,0 +1,459 @@
+From e3df8f9f22e7a9e4e311c677c365945b06ce47f2 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 23:37:47 +0000
+Subject: [PATCH] Corrige selecao de spawn do hcrp-spawn
+
+O servidor registrava "hcrp-spawn:select" com Events.on, mas eventos
+enviados pelo cliente via Events.emitServer so chegam em handlers
+Events.onClient. A escolha nunca chegava ao servidor e o jogador
+ficava no spawn padrao.
+
+- hcrp-core: usa Events.onClient; aceita a escolha uma vez por conexao;
+  adia o teleporte ate loadingFinished se o mundo ainda carrega; usa
+  teleportAsync e avisa o jogador se falhar; salva o yaw real
+  (location().yaw) em vez do componente z do quaternion.
+- hcrp-spawn cliente: entrega os dados pela fila pendingData (sem
+  setInterval infinito) e destroi a view apos a escolha para liberar
+  o foco.
+- hcrp-spawn UI: bloqueia clique duplo.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01EuCii2W7WAHHHUN8BXP2g9
+---
+ resources/hcrp-core/server/main.js  | 176 +++++++++++++++++++++-------
+ resources/hcrp-spawn/client/main.js | 112 ++++++++++--------
+ resources/hcrp-spawn/ui/app.js      |   9 ++
+ 3 files changed, 205 insertions(+), 92 deletions(-)
+
+diff --git a/resources/hcrp-core/server/main.js b/resources/hcrp-core/server/main.js
+index 430970a..2f5a298 100644
+--- a/resources/hcrp-core/server/main.js
++++ b/resources/hcrp-core/server/main.js
+@@ -761,6 +761,11 @@ Events.on("playerConnect", (player) => {
+     } : null,
+   };
+ 
++  // A escolha so e aceita uma vez por conexao (ver hcrp-spawn:select).
++  spawnPending.add(player.id);
++  pendingTeleports.delete(player.id);
++  worldLoaded.delete(player.id);
++
+   player.emit("hcrp-spawn:open", JSON.stringify(spawnData));
+ 
+   Chat.sendToPlayer(player, `Bem-vindo(a) a Hogwarts, ${player.nickname}!`, {
+@@ -789,22 +794,28 @@ Events.on("playerDisconnect", (player) => {
+   const profile = ensureProfile(player);
+   profile.lastSeen = Date.now();
+ 
+-  // Tenta salvar a última posição conhecida (pode não estar disponível no disconnect)
++  // Tenta salvar a última posição conhecida (pode não estar disponível no disconnect).
++  // player.location() traz o yaw em graus; player.rotation e um quaternion,
++  // entao rotation.z NAO e o yaw (era o que deixava o personagem virado errado).
+   try {
+-    const pos = player.position;
+-    const rot = player.rotation;
+-    if (pos && typeof pos.x === "number" && typeof pos.y === "number" && typeof pos.z === "number") {
++    const loc = typeof player.location === "function" ? player.location() : null;
++    const pos = loc || player.position;
++    if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && Number.isFinite(pos.z)) {
+       profile.lastPosition = {
+         x: Math.round(pos.x),
+         y: Math.round(pos.y),
+         z: Math.round(pos.z),
+-        yaw: rot && typeof rot.z === "number" ? rot.z : 0,
++        yaw: loc && Number.isFinite(loc.yaw) ? loc.yaw : 0,
+       };
+     }
+   } catch (e) {
+     // Ignora se não conseguir obter posição
+   }
+ 
++  spawnPending.delete(player.id);
++  pendingTeleports.delete(player.id);
++  worldLoaded.delete(player.id);
++
+   dirty = true;
+ 
+   // Salva na hora: o jogador pode nao voltar tao cedo.
+@@ -886,67 +897,150 @@ function isAdminById(accountId) {
+ // ---------------------------------------------------------------------------
+ 
+ /**
+- * Define o spawn do jogador com base na seleção do cliente.
++ * Jogadores que receberam a tela de spawn e ainda nao escolheram.
++ * Sem isso o cliente poderia reenviar "hcrp-spawn:select" a qualquer momento
++ * e se teleportar de graca (o payload vindo do cliente nao e confiavel).
++ * @type {Set<number>}
++ */
++const spawnPending = new Set();
++
++/**
++ * Destino escolhido antes do mundo do jogador terminar de carregar.
++ * O teleporte e feito assim que chegar o evento loadingFinished.
++ * @type {Map<number, { id: string, x: number, y: number, z: number, yaw: number }>}
++ */
++const pendingTeleports = new Map();
++
++/**
++ * Jogadores cujo mundo ja carregou (loadingFinished) nesta conexao.
++ * @type {Set<number>}
++ */
++const worldLoaded = new Set();
++
++/**
++ * @param {Player} player
++ * @returns {boolean}
++ */
++function isWorldLoaded(player) {
++  if (worldLoaded.has(player.id)) return true;
++  try {
++    // location() e null ate o cliente chegar num mundo jogavel.
++    return typeof player.location === "function" && player.location() !== null;
++  } catch {
++    return false;
++  }
++}
++
++/**
++ * Resolve o id escolhido para coordenadas. Nunca usa coordenadas do cliente.
+  * @param {Player} player
+  * @param {string} locationId
++ * @returns {{ id: string, x: number, y: number, z: number, yaw: number }}
+  */
+-function handleSpawnSelection(player, locationId) {
++function resolveSpawnLocation(player, locationId) {
+   const profile = ensureProfile(player);
+ 
+-  /** @type {{ x: number, y: number, z: number, yaw: number }} */
+-  let location;
++  if (locationId === "last" && profile.lastPosition) {
++    const last = profile.lastPosition;
++    return { id: "last", x: last.x, y: last.y, z: last.z, yaw: Number(last.yaw) || 0 };
++  }
+ 
+-  // Procura na lista de locais configurados
+   const configLoc = config.spawnLocations.find((loc) => loc.id === locationId);
+   if (configLoc) {
+-    location = { x: configLoc.x, y: configLoc.y, z: configLoc.z, yaw: configLoc.yaw };
+-  }
+-
+-  // Se for "last", usa a última posição salva
+-  if (locationId === "last" && profile.lastPosition) {
+-    location = {
+-      x: profile.lastPosition.x,
+-      y: profile.lastPosition.y,
+-      z: profile.lastPosition.z,
+-      yaw: profile.lastPosition.yaw,
+-    };
++    return { id: configLoc.id, x: configLoc.x, y: configLoc.y, z: configLoc.z, yaw: configLoc.yaw };
+   }
+ 
+   // Fallback para spawn padrão
+-  if (!location) {
+-    location = config.spawn;
+-  }
++  return { id: "default", x: config.spawn.x, y: config.spawn.y, z: config.spawn.z, yaw: config.spawn.yaw };
++}
++
++/**
++ * Teleporta o jogador e registra o resultado (status 0 = sucesso).
++ * @param {Player} player
++ * @param {{ id: string, x: number, y: number, z: number, yaw: number }} location
++ */
++function teleportToSpawn(player, location) {
++  const nickname = player.nickname;
++  player
++    .teleportAsync(location.x, location.y, location.z, { yaw: location.yaw, snapToGround: true })
++    .then((completion) => {
++      if (completion.status === 0) {
++        console.log(`[${RESOURCE_NAME}] ${nickname} spawnou em ${location.id}.`);
++        return;
++      }
++      console.warn(
++        `[${RESOURCE_NAME}] Teleporte de ${nickname} para ${location.id} falhou (status=${completion.status}: ` +
++          "1 substituido, 2 indisponivel, 3 mundo mudou, 4 falhou, 5 timeout)."
++      );
++      Chat.sendToPlayer(player, "Nao foi possivel te levar ao local escolhido. Use /ajuda ou chame um admin.", {
++        author: "Hogwarts RP",
++        color: 0xff6b6bff,
++      });
++    })
++    .catch(() => {
++      // Jogador desconectou antes do teleporte terminar.
++    });
++}
+ 
++/**
++ * Define o spawn do jogador com base na seleção do cliente.
++ * @param {Player} player
++ * @param {string} locationId
++ */
++function handleSpawnSelection(player, locationId) {
++  const location = resolveSpawnLocation(player, locationId);
++
++  // Respawns (morte, etc.) desta conexao voltam para o local escolhido.
+   player.setSpawn({
+     position: { x: location.x, y: location.y, z: location.z },
+     yaw: location.yaw,
+   });
+ 
+-  // Move o jogador imediatamente para o local escolhido
+-  try {
+-    player.teleport(location.x, location.y, location.z, { yaw: location.yaw, snapToGround: true });
+-  } catch (e) {
+-    console.warn(`[${RESOURCE_NAME}] Falha ao teleportar ${player.nickname}:`, e);
++  if (isWorldLoaded(player)) {
++    teleportToSpawn(player, location);
++  } else {
++    // Escolheu ainda na tela de carregamento: teleporte imediato seria
++    // recusado (status 2). Guarda e executa no loadingFinished.
++    pendingTeleports.set(player.id, location);
+   }
+ 
+-  console.log(`[${RESOURCE_NAME}] ${player.nickname} escolheu spawn: ${locationId} (${location.x}, ${location.y}, ${location.z})`);
++  console.log(
++    `[${RESOURCE_NAME}] ${player.nickname} escolheu spawn: ${locationId} (${location.x}, ${location.y}, ${location.z})`
++  );
+ }
+ 
+-Events.on("hcrp-spawn:select", (/** @type {Player} */ player, /** @type {unknown} */ payload) => {
+-  let locationId = "";
+-  if (typeof payload === "string") {
++Events.on("loadingFinished", (player) => {
++  worldLoaded.add(player.id);
++  const location = pendingTeleports.get(player.id);
++  if (!location) return;
++  pendingTeleports.delete(player.id);
++  teleportToSpawn(player, location);
++});
++
++// IMPORTANTE: eventos enviados pelo cliente com Events.emitServer so chegam em
++// handlers registrados com Events.onClient (namespace isolado). Com Events.on
++// o servidor nunca recebia a escolha e o jogador ficava parado no spawn padrao.
++Events.onClient("hcrp-spawn:select", (player, payload) => {
++  if (!spawnPending.has(player.id)) {
++    console.warn(`[${RESOURCE_NAME}] ${player.nickname} enviou hcrp-spawn:select sem tela de spawn aberta; ignorado.`);
++    return;
++  }
++
++  /** @type {any} */
++  let data = payload;
++  if (typeof data === "string") {
+     try {
+-      const parsed = JSON.parse(payload);
+-      locationId = parsed.locationId || "";
++      data = JSON.parse(data);
+     } catch {
+-      locationId = "";
++      data = null;
+     }
+-  } else if (payload && typeof payload === "object" && typeof payload.locationId === "string") {
+-    locationId = payload.locationId;
+-  }
+-  if (locationId.length > 0) {
+-    handleSpawnSelection(player, locationId);
+   }
++
++  const locationId = data && typeof data.locationId === "string" ? data.locationId.trim() : "";
++  if (locationId.length === 0 || locationId.length > 64) return;
++
++  spawnPending.delete(player.id);
++  handleSpawnSelection(player, locationId);
+ });
+ 
+ // ---------------------------------------------------------------------------
+diff --git a/resources/hcrp-spawn/client/main.js b/resources/hcrp-spawn/client/main.js
+index da0e2d2..b2a05d8 100644
+--- a/resources/hcrp-spawn/client/main.js
++++ b/resources/hcrp-spawn/client/main.js
+@@ -3,6 +3,8 @@
+  * ------------------------------------------------------------------
+  * Tela de seleção de spawn exibida quando o jogador entra no servidor.
+  * Permite escolher entre última localização e locais pré-definidos.
++ * O cliente só desenha e envia o id escolhido; o servidor (hcrp-core)
++ * resolve as coordenadas e faz o teleporte.
+  */
+ 
+ const RESOURCE_NAME = "hcrp-spawn";
+@@ -11,18 +13,49 @@ const UI_URL = "fw://resources/hcrp-spawn/ui/index.html";
+ /** @type {number|null} */
+ let view = null;
+ let viewReady = false;
++/** Dados recebidos do servidor, entregues à UI quando ela avisar que está pronta. */
++/** @type {unknown} */
++let pendingData = null;
++let selectionSent = false;
+ 
+-/**
+- * @param {string} eventName
+- * @param {unknown} payload
+- */
+-function sendToView(eventName, payload) {
+-  if (view === null || !viewReady) return;
++function destroyView() {
++  if (view !== null) {
++    try {
++      Web.destroyView(view);
++    } catch (error) {
++      console.warn(`[${RESOURCE_NAME}] Erro ao destruir view.`, error);
++    }
++  }
++  view = null;
++  viewReady = false;
++}
++
++function flushPendingData() {
++  if (view === null || !viewReady || pendingData === null) return;
+   try {
+-    Web.emit(view, eventName, payload);
++    Web.emit(view, "hcrp-spawn:show", pendingData);
+   } catch (error) {
+-    console.warn(`[${RESOURCE_NAME}] Falha ao enviar '${eventName}' para a UI.`, error);
++    console.warn(`[${RESOURCE_NAME}] Falha ao enviar dados para a UI.`, error);
++  }
++}
++
++/**
++ * Extrai o locationId do payload da UI. O Web.on entrega JSON já parseado,
++ * mas aceitamos string por segurança.
++ * @param {unknown} data
++ * @returns {string}
++ */
++function readLocationId(data) {
++  /** @type {any} */
++  let parsed = data;
++  if (typeof parsed === "string") {
++    try {
++      parsed = JSON.parse(parsed);
++    } catch {
++      return parsed;
++    }
+   }
++  return parsed && typeof parsed.locationId === "string" ? parsed.locationId : "";
+ }
+ 
+ function initView() {
+@@ -38,44 +71,22 @@ function initView() {
+   Web.on(view, "hcrp-spawn:ready", () => {
+     viewReady = true;
+     console.log(`[${RESOURCE_NAME}] UI pronta`);
++    flushPendingData();
+   });
+ 
+   Web.on(view, "hcrp-spawn:select", (data) => {
+-    let locationId = "";
+-    if (data && typeof data === "object" && typeof data.locationId === "string") {
+-      locationId = data.locationId;
+-    } else if (typeof data === "string") {
+-      try {
+-        const parsed = JSON.parse(data);
+-        locationId = parsed.locationId || "";
+-      } catch {
+-        locationId = data;
+-      }
+-    }
+-    if (locationId.length > 0) {
+-      Events.emitServer("hcrp-spawn:select", JSON.stringify({ locationId }));
+-      // Esconde a UI após seleção
+-      if (view !== null) {
+-        try {
+-          Web.hideView(view);
+-        } catch (e) {
+-          // Ignora
+-        }
+-      }
+-    }
+-  });
+-}
++    if (selectionSent) return;
++    const locationId = readLocationId(data);
++    if (locationId.length === 0) return;
+ 
+-function destroyView() {
+-  if (view !== null) {
+-    try {
+-      Web.destroyView(view);
+-    } catch (error) {
+-      console.warn(`[${RESOURCE_NAME}] Erro ao destruir view.`, error);
+-    }
+-    view = null;
+-    viewReady = false;
+-  }
++    selectionSent = true;
++    Events.emitServer("hcrp-spawn:select", { locationId });
++
++    // Fecha a tela (destruir libera o foco/mouse; só esconder podia deixar
++    // a view focada segurando o input do jogo).
++    destroyView();
++    pendingData = null;
++  });
+ }
+ 
+ // ---------------------------------------------------------------------------
+@@ -84,15 +95,14 @@ function destroyView() {
+ 
+ Events.on("hcrp-spawn:open", (spawnData) => {
+   console.log(`[${RESOURCE_NAME}] Recebido dados de spawn:`, JSON.stringify(spawnData));
+-  initView();
++  pendingData = spawnData;
++  selectionSent = false;
+ 
+-  // Aguarda a view estar pronta e envia os dados
+-  const waitForReady = setInterval(() => {
+-    if (viewReady) {
+-      clearInterval(waitForReady);
+-      sendToView("hcrp-spawn:show", spawnData);
+-    }
+-  }, 50);
++  if (view !== null && viewReady) {
++    flushPendingData();
++    return;
++  }
++  initView();
+ });
+ 
+ Events.on("resourceStart", (resourceName) => {
+@@ -103,4 +113,4 @@ Events.on("resourceStart", (resourceName) => {
+ Events.on("resourceStop", (resourceName) => {
+   if (resourceName !== RESOURCE_NAME) return;
+   destroyView();
+-});
+\ No newline at end of file
++});
+diff --git a/resources/hcrp-spawn/ui/app.js b/resources/hcrp-spawn/ui/app.js
+index b30e383..4d2bedd 100644
+--- a/resources/hcrp-spawn/ui/app.js
++++ b/resources/hcrp-spawn/ui/app.js
+@@ -10,6 +10,7 @@ const el = {
+ };
+ 
+ let currentSpawnData = null;
++let selectionLocked = false;
+ 
+ /**
+  * @param {string} raw
+@@ -112,6 +113,13 @@ function escapeHtml(text) {
+  * @param {string} locationId
+  */
+ function selectLocation(locationId) {
++  // Evita clique duplo: a escolha só pode ser enviada uma vez.
++  if (selectionLocked) return;
++  selectionLocked = true;
++  el.options.querySelectorAll("button").forEach((b) => {
++    /** @type {HTMLButtonElement} */ (b).disabled = true;
++  });
++
+   // Usar callEvent - esse é o método padrão do framework fw/ArcaneMP
+   // para comunicação entre a Web View e o cliente.
+   // Outros resources (hcrp-houses, hcrp-escmenu, etc) utilizam o mesmo padrão.
+@@ -140,6 +148,7 @@ function selectLocation(locationId) {
+  */
+ function showSpawnSelector(data) {
+   currentSpawnData = data;
++  selectionLocked = false;
+   el.options.innerHTML = "";
+ 
+   const locations = [];
+-- 
+2.43.0
+

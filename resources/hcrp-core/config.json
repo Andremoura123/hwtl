@@ -45,6 +45,6 @@
     "tickIntervalMs": 60000,
     "hungerDecay": 1,
     "thirstDecay": 2
-  }
+  },
+  "professores": []
 }
-

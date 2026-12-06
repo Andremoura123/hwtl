@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Hogwarts RP - Transicao de spawn</title>
+    <!--
+      Tela preta da transicao de spawn (ver client/main.js).
+      Abre ja opaca, por baixo da tela de spawn e da HUD; ao receber
+      "hcrp-spawn:fade-out" esmaece de volta para o jogo.
+    -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: transparent;
+      }
+
+      .fade {
+        position: fixed;
+        inset: 0;
+        background: #000;
+        opacity: 1;
+        transition: opacity 0.7s ease;
+      }
+
+      .fade.is-out {
+        opacity: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="fade" id="fade"></div>
+    <script>
+      window.addEventListener("hcrp-spawn:fade-out", function () {
+        document.getElementById("fade").classList.add("is-out");
+      });
+      if (typeof callEvent === "function") callEvent("hcrp-spawn:fade-ready", null);
+    </script>
+  </body>
+</html>

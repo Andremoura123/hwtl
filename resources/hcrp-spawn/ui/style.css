@@ -50,6 +50,12 @@ html, body {
   visibility: visible;
 }
 
+/* Transicao para a tela preta depois de escolher o local (ver client/main.js). */
+body.is-leaving .spawn-overlay {
+  opacity: 0;
+  transition: opacity 0.7s ease;
+}
+
 .spawn-container {
   width: 100%;
   max-width: 900px;

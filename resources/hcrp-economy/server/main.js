@@ -41,6 +41,8 @@ const COLOR_TRADE = 0x89c5c2ff;
 const MAX_STACK = 99;
 const MAX_TRANSFER = 1000000;
 const VENDOR_INTERACT_RANGE = 500;
+/** Altura do nome sobre o ponto da loja quando o vendedor e um NPC nativo. */
+const NATIVE_HOST_LABEL_HEIGHT_CM = 195;
 const MAX_COORDINATE = 100000000;
 
 /** @type {any} */
@@ -84,6 +86,8 @@ const core = Imports.get("hcrp-core").store;
  * @property {string} prompt
  * @property {number} yaw
  * @property {string} areaId
+ * @property {"character"|"native"} host "native": nao cria NPC proprio; a loja
+ *   fica no NPC nativo que ja esta no lugar (so o nome e o prompt sao nossos).
  */
 
 /**
@@ -118,8 +122,10 @@ let vendors = [];
 let vendorMap = new Map();
 /** @type {Map<string, VendorPosition>} */
 let vendorPositions = new Map();
-/** @type {Map<string, Character>} */
+/** NPC do vendedor, ou o nome flutuante quando a loja usa um NPC nativo. @type {Map<string, Character | TextLabel>} */
 let vendorEntities = new Map();
+/** Nomes flutuantes dos vendedores que usam um NPC nativo. @type {Map<string, TextLabel>} */
+const vendorLabels = new Map();
 /** @type {Map<number, ShopContext>} */
 const openShops = new Map();
 
@@ -429,8 +435,10 @@ function loadVendors() {
       const shop = String(entry.shop || "").trim().toLowerCase();
       const label = cleanText(entry.label);
       const shopName = cleanText(entry.shopName);
+      /** @type {"character"|"native"} */
+      const host = String(entry.host || "").trim().toLowerCase() === "native" ? "native" : "character";
 
-      if (!characterId || !shop || !label || !shopName) {
+      if ((!characterId && host !== "native") || !shop || !label || !shopName) {
         console.warn(`[${RESOURCE_NAME}] vendedor ${id} ignorado: faltam characterId, shop, label ou shopName.`);
         continue;
       }
@@ -462,6 +470,7 @@ function loadVendors() {
         prompt: cleanText(entry.prompt) || `Abrir ${shopName}`,
         yaw: normalizeYaw(entry.yaw),
         areaId: cleanText(entry.areaId) || "Overland",
+        host,
       });
       nextMap.set(id, nextVendors[nextVendors.length - 1]);
     }
@@ -640,6 +649,9 @@ function spawnVendor(vendor) {
   } catch {
     // Pode nao existir ainda; create substitui pelo mesmo key.
   }
+  destroyVendorLabel(vendor.id);
+
+  if (vendor.host === "native") return spawnNativeHostVendor(vendor, position);
 
   /** @type {Character | undefined} */
   let character;
@@ -699,6 +711,64 @@ function spawnVendor(vendor) {
   return true;
 }
 
+/**
+ * @param {string} vendorId
+ */
+function destroyVendorLabel(vendorId) {
+  const label = vendorLabels.get(vendorId);
+  if (!label) return;
+  vendorLabels.delete(vendorId);
+  if (vendorEntities.get(vendorId) === label) vendorEntities.delete(vendorId);
+  try {
+    label.destroy();
+  } catch {
+    // Ja pode ter sido removido pelo runtime.
+  }
+}
+
+/**
+ * Vendedor sem NPC proprio: a loja fica no NPC nativo que esta no ponto
+ * salvo. Criamos so o nome flutuante; o prompt "F" e desenhado pelo cliente
+ * nesse mesmo ponto (entityId 0 em sendVendors).
+ * @param {VendorDefinition} vendor
+ * @param {VendorPosition} position
+ * @returns {boolean}
+ */
+function spawnNativeHostVendor(vendor, position) {
+  /** @type {TextLabel} */
+  let label;
+  try {
+    label = TextLabel.create(position.x, position.y, position.z + NATIVE_HOST_LABEL_HEIGHT_CM, vendor.label, {
+      style: "box",
+      anchor: "bottom",
+      drawDistance: 1500,
+    });
+  } catch (error) {
+    console.error(`[${RESOURCE_NAME}] Nao foi possivel criar o nome do vendedor ${vendor.id}.`, error);
+    vendorEntities.delete(vendor.id);
+    return false;
+  }
+
+  vendorLabels.set(vendor.id, label);
+  // vendorEntities marca o vendedor como ativo (interacao e lista dos clientes).
+  vendorEntities.set(vendor.id, label);
+  console.log(
+    `[${RESOURCE_NAME}] vendedor ${vendor.id} usa o NPC nativo em (${Math.round(position.x)}, ${Math.round(position.y)}, ${Math.round(position.z)}).`,
+  );
+  return true;
+}
+
+/**
+ * Id da entidade que o cliente usa para o prompt (0 = desenhar no ponto da loja).
+ * @param {VendorDefinition} vendor
+ * @returns {number}
+ */
+function vendorPromptEntityId(vendor) {
+  if (vendor.host === "native") return 0;
+  const entity = vendorEntities.get(vendor.id);
+  return entity ? entity.id : 0;
+}
+
 function spawnAllVendors() {
   let spawned = 0;
   const missing = [];
@@ -725,6 +795,7 @@ function destroyAllVendors() {
     } catch {
       // O runtime tambem limpa entidades quando o resource para.
     }
+    destroyVendorLabel(vendor.id);
   }
   vendorEntities.clear();
 }
@@ -752,7 +823,7 @@ function sendVendors(player) {
 
     list.push({
       id: vendor.id,
-      entityId: entity.id,
+      entityId: vendorPromptEntityId(vendor),
       label: vendor.label,
       shop: vendor.shop,
       shopName: vendor.shopName,
@@ -1785,53 +1856,8 @@ function commandLimparNPCs(player, args) {
         continue;
       }
 
-      // Destroy any existing entity first
-      try {
-        Character.destroy(vendorKey(vendor));
-      } catch {
-        // Ignore errors during cleanup
-      }
-
-      try {
-        let character;
-        const options = {
-          x: position.x,
-          y: position.y,
-          z: position.z,
-          yaw: position.yaw,
-          label: vendor.label,
-        };
-
-        character = Character.create(vendorKey(vendor), vendor.characterId, options);
-      } catch (error) {
-        console.warn(
-          `[${RESOURCE_NAME}] Falha ao spawnar ${vendor.id} usando ${vendor.characterId}; tentando fallback.`,
-          error,
-        );
-        try {
-          character = Character.create(vendorKey(vendor), vendor.fallbackCharacterId, options);
-        } catch (error2) {
-          console.error(
-            `[${RESOURCE_NAME}] Fallback tambem falhou para ${vendor.id}.`,
-            error2,
-          );
-        }
-      }
-
-      if (character) {
-        try {
-          character.setVirtualWorld(0, position.areaId || vendor.areaId || "Overland");
-        } catch (error) {
-          console.warn(`[${RESOURCE_NAME}] Falha ao colocar ${vendor.id} no mapa.`, error);
-        }
-        vendorEntities.set(vendor.id, character);
-        spawned += 1;
-        console.log(
-          `[${RESOURCE_NAME}] Vendedor ${vendor.id} spawnado em (${Math.round(
-            position.x,
-          )}, ${Math.round(position.y)}, ${Math.round(position.z)})`,
-        );
-      }
+      // Mesma rotina do spawn normal (respeita vendedores com NPC nativo).
+      if (spawnVendor(vendor)) spawned += 1;
     }
 
     // Broadcast a lista atualizada para todos os jogadores
@@ -2286,7 +2312,7 @@ Exports.register("economy", {
       label: vendor.label,
       shop: vendor.shop,
       shopName: vendor.shopName,
-      entityId: vendorEntities.get(vendor.id)?.id || 0,
+      entityId: vendorPromptEntityId(vendor),
     })),
   buy: (player, itemId, quantity = 1) => {
     const item = itemById(String(itemId));

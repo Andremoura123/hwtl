@@ -149,6 +149,7 @@ function selectLocation(locationId) {
 function showSpawnSelector(data) {
   currentSpawnData = data;
   selectionLocked = false;
+  document.body.classList.remove("is-leaving");
   el.options.innerHTML = "";
 
   const locations = [];
@@ -178,6 +179,11 @@ function showSpawnSelector(data) {
 window.addEventListener("hcrp-spawn:show", (event) => {
   const data = parseDetail(/** @type {CustomEvent} */ (event).detail);
   if (data) showSpawnSelector(data);
+});
+
+// Local escolhido: a tela escurece ate o preto (o cliente fecha a view depois).
+window.addEventListener("hcrp-spawn:leave", () => {
+  document.body.classList.add("is-leaving");
 });
 
 // Notifica que a UI está pronta

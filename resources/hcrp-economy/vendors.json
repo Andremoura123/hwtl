@@ -34,6 +34,7 @@
       "characterId": "PercivalPippin",
       "fallbackCharacterId": "T3TownspersonMale7",
       "nativeNames": ["PercivalPippin"],
+      "host": "native",
       "shop": "potions",
       "label": "Percival Pippin",
       "shopName": "J. Pippin's Potions",

@@ -20,6 +20,8 @@ const UI_URL = "fw://resources/hcrp-economy/ui/index.html";
 const POS_UI_URL = "fw://resources/hcrp-economy/ui/pos.html";
 
 const VENDOR_PROMPT_RANGE = 350;
+/** Altura do prompt "F" sobre o ponto da loja quando o vendedor e um NPC nativo (entityId 0). */
+const NATIVE_HOST_PROMPT_HEIGHT_CM = 130;
 const VENDOR_PROMPT_MS = 250;
 const VENDOR_HARVEST_MS = 3000;
 const NPC_SHOP_SCAN_RADIUS = 1500;
@@ -275,10 +277,12 @@ function nearestVendor() {
 
   for (const vendor of vendorState.vendors) {
     let position = null;
-    try {
-      position = Character.pose(vendor.entityId);
-    } catch {
-      position = null;
+    if (vendor.entityId > 0) {
+      try {
+        position = Character.pose(vendor.entityId);
+      } catch {
+        position = null;
+      }
     }
 
     const x = position ? position.x : vendor.x;
@@ -315,14 +319,15 @@ function refreshVendorPrompt() {
   if (promptVendorId === nearest.id && now - lastPromptAt < 1000) return;
 
   let shown = false;
+  const promptText = nearest.prompt || `Abrir ${nearest.shopName || "loja"}`;
   try {
-    shown = Hud.showPromptOn(
-      "character",
-      nearest.entityId,
-      "F",
-      nearest.prompt || `Abrir ${nearest.shopName || "loja"}`,
-      120,
-    );
+    if (nearest.entityId > 0) {
+      shown = Hud.showPromptOn("character", nearest.entityId, "F", promptText, 120);
+    } else {
+      // Loja num NPC nativo: o prompt fica no ponto salvo da loja.
+      Hud.showPrompt("F", promptText, nearest.x, nearest.y, nearest.z + NATIVE_HOST_PROMPT_HEIGHT_CM);
+      shown = true;
+    }
   } catch (error) {
     shown = false;
   }

@@ -1,0 +1,33 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "ui-escmenu",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5517",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "resources/hcrp-escmenu/ui"
+      ],
+      "port": 5517
+    },
+    {
+      "name": "ui-spawn",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5518",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "resources/hcrp-spawn/ui"
+      ],
+      "port": 5518
+    }
+  ]
+}

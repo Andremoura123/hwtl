@@ -408,6 +408,13 @@ function buildNavigation() {
  * @param {string} page
  */
 function activate(page) {
+  // A Academia abre numa janela propria por cima do menu; a pagina atras fica como estava.
+  if (page === "academia") {
+    openAcademy();
+    return;
+  }
+  if (isAcademyOpen()) closeAcademy(false);
+
   state.page = page;
   const isMural = page === "mural";
   const isInventory = page === "inventario";
@@ -986,36 +993,767 @@ function renderSpells() {
   );
 }
 
-function renderAcademy() {
-  const snap = state.snapshot || {};
-  const client = snap.client || {};
-  const player = snap.player || {};
-  const progression = client.progression || {};
-  const level = toNumber(progression.level) > 0 ? toNumber(progression.level) : toNumber(player.level);
-  const points = toNumber(progression.points);
-  const bounds = progression.bounds && typeof progression.bounds === "object" ? progression.bounds : null;
-  const start = bounds ? toNumber(bounds.start) : 0;
-  const end = bounds ? toNumber(bounds.end) : 0;
-  const percent = end > start ? Math.min(100, Math.max(0, Math.round(((points - start) / (end - start)) * 100))) : 0;
-  const talentPoints = toNumber(client.talentPoints);
+// ---------------------------------------------------------------------------
+// Academia de Hogwarts (janela propria)
+// ---------------------------------------------------------------------------
+// Aulas, presenca, provas e animagia ainda nao tem sistema no servidor: a
+// janela ja le os campos (snapshot.academy) e mostra o estado vazio enquanto
+// eles vierem vazios. Formatos esperados quando o sistema existir:
+//   classes: [{ at, title, subject, professor }]
+//   exams:   [{ at, title, subject, grade }]
+//   spells.learned: [{ spell, subject, at, professor }]
 
-  setPage(
-    "Academia",
-    "Seu progresso academico em Hogwarts",
-    `<div class="stat-grid">
-      <div class="stat"><div class="stat-label">Nivel</div><div class="stat-value">${formatNumber(
-        level
-      )}</div><div class="stat-note">${esc(houseLabel(player.house))}</div></div>
-      <div class="stat"><div class="stat-label">Experiencia</div><div class="stat-value">${formatNumber(
-        points
-      )}</div><div class="stat-note">${bounds ? `proximo nivel em ${formatNumber(end)}` : "XP do jogo"}</div>
-        <div class="progress"><i style="width:${percent}%"></i></div></div>
-      <div class="stat"><div class="stat-label">Pontos de talento</div><div class="stat-value">${
-        talentPoints < 0 ? "&mdash;" : formatNumber(talentPoints)
-      }</div><div class="stat-note">Disponiveis para gastar</div></div>
-    </div>
-    <div class="empty"><strong>Arvore de talentos</strong><span>Os talentos e as aulas nativas continuam no jogo. Use o Guia de Campo original ao pausar pelo jogo base para investir seus pontos.</span></div>`
+const ACADEMY_ICONS = {
+  resumo:
+    '<path d="M4 4h16v4H4z" fill="currentColor" opacity=".9"/><path d="M6 10h12l-1.4 9.4a1 1 0 0 1-1 .6H8.4a1 1 0 0 1-1-.6z" fill="currentColor"/><path d="M9.5 13.5 12 16l3-3.8" fill="none" stroke="#1b1812" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
+  grade:
+    '<rect x="3.5" y="5" width="17" height="15" rx="1.5" fill="currentColor"/><path d="M7.5 3v4M16.5 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3.5 9.5h17M8 9.5V20M12.5 9.5V20M16.5 9.5V20M3.5 14.5h17" stroke="#1b1812" stroke-width="1.2"/>',
+  provas:
+    '<path d="M5 3h9l4 4v6.5l-5.5 5.5L11 21H5z" fill="currentColor"/><path d="M14 3v4h4" fill="none" stroke="#1b1812" stroke-width="1.2"/><path d="M8 10h6M8 13h4" stroke="#1b1812" stroke-width="1.3" stroke-linecap="round"/><path d="m13.2 20.4 7.2-7.2 1.6 1.6-7.2 7.2-2.2.6z" fill="currentColor"/>',
+  agenda:
+    '<rect x="2.5" y="4" width="14" height="10" rx="1" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="18.5" cy="12" r="2.4" fill="currentColor"/><path d="M14 21c.4-2.6 2.2-4.2 4.5-4.2S22.6 18.4 23 21z" fill="currentColor"/><path d="M5.5 8h6M5.5 11h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>',
+  avaliacoes:
+    '<path d="M20.5 3.5C13 4 7.6 8.6 5.6 16.2L4 20.5l1.4.6 1.6-3.4c7.5-.6 12.2-5.6 13.5-14.2z" fill="currentColor"/><path d="M7.4 17.2c2.6-4.2 5.6-7.4 9.4-9.8" fill="none" stroke="#1b1812" stroke-width="1.1" stroke-linecap="round"/>',
+  alunos:
+    '<circle cx="12" cy="7.5" r="3.2" fill="currentColor"/><path d="M5.8 19.5c.5-3.8 3-6 6.2-6s5.7 2.2 6.2 6z" fill="currentColor"/><circle cx="5.2" cy="9.4" r="2.3" fill="currentColor" opacity=".75"/><circle cx="18.8" cy="9.4" r="2.3" fill="currentColor" opacity=".75"/><path d="M1 18.5c.3-2.8 1.9-4.4 4.2-4.4 1 0 1.8.3 2.5.8-1 1-1.6 2.3-1.9 3.6zM23 18.5c-.3-2.8-1.9-4.4-4.2-4.4-1 0-1.8.3-2.5.8 1 1 1.6 2.3 1.9 3.6z" fill="currentColor" opacity=".75"/>',
+  taca:
+    '<path d="M7 3h10v6.2A5 5 0 0 1 12 14a5 5 0 0 1-5-4.8z" fill="currentColor"/><path d="M7 5H3.6v2.2A3.6 3.6 0 0 0 7.2 10.8M17 5h3.4v2.2a3.6 3.6 0 0 1-3.6 3.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.8 14h2.4v3h-2.4zM7.5 21l1-4h7l1 4z" fill="currentColor"/>',
+  mundo:
+    '<circle cx="12" cy="12" r="9" fill="currentColor"/><path d="M7 6.6c1.6.6 2 2 1.2 3.2-.8 1.2.4 2.4 1.8 2.2 1.6-.2 2.2 1.4 1.4 2.8-.6 1-.2 2.6.8 3.6M15.5 4.4c-.6 1.4.2 2.6 1.6 2.8 1.4.2 2 1.4 1.4 2.6-.6 1.4.6 2.6 2.2 2.4" fill="none" stroke="#1b1812" stroke-width="1.4" stroke-linecap="round"/>',
+  avisos:
+    '<path d="M3 10v4l3 .5V9.5z" fill="currentColor"/><path d="M7 9.3 18 5v14L7 14.7z" fill="currentColor"/><path d="M8 15.2 9.6 20h2.6L11 15.8z" fill="currentColor"/><path d="M20.5 9.5c1 .6 1 4.4 0 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+  ficha:
+    '<rect x="2.5" y="5" width="19" height="14" rx="1.5" fill="currentColor"/><circle cx="8" cy="11" r="2.2" fill="#1b1812"/><path d="M4.8 16.2c.5-1.8 1.7-2.8 3.2-2.8s2.7 1 3.2 2.8z" fill="#1b1812"/><path d="M13.5 10h5M13.5 13h5M13.5 16h3" stroke="#1b1812" stroke-width="1.3" stroke-linecap="round"/>',
+  magias:
+    '<path d="M3.5 20.5 14.5 9.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="m17.5 2.5.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9zM20.5 10l.5 1.2 1.2.5-1.2.5-.5 1.2-.5-1.2-1.2-.5 1.2-.5zM11 3l.5 1.2 1.2.5-1.2.5L11 6.4l-.5-1.2-1.2-.5 1.2-.5z" fill="currentColor"/>',
+  presenca:
+    '<circle cx="9.5" cy="7.5" r="3.6" fill="currentColor"/><path d="M2.5 20c.5-4.2 3.3-6.6 7-6.6 1.6 0 3 .4 4.1 1.2-1.4 1.4-2.2 3.3-2.4 5.4z" fill="currentColor"/><path d="m14.5 16.5 2.2 2.2 4.8-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  aulas:
+    '<rect x="2.5" y="4" width="14" height="10" rx="1" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="18.5" cy="12" r="2.4" fill="currentColor"/><path d="M14 21c.4-2.6 2.2-4.2 4.5-4.2S22.6 18.4 23 21z" fill="currentColor"/>',
+  animagia:
+    '<ellipse cx="6.5" cy="9.5" rx="2" ry="2.6" fill="currentColor"/><ellipse cx="10.5" cy="6" rx="2" ry="2.6" fill="currentColor"/><ellipse cx="15" cy="6.4" rx="2" ry="2.6" fill="currentColor"/><ellipse cx="18.6" cy="10.4" rx="1.8" ry="2.4" fill="currentColor"/><path d="M7.6 16.6c0-3 2.2-5.4 4.6-5.4s4.6 2.4 4.6 5.4c0 2.2-1.6 3.2-3 2.6-1-.4-2.2-.4-3.2 0-1.4.6-3-.4-3-2.6z" fill="currentColor"/>',
+  media:
+    '<path d="m12 2.8 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 16.8l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+  chart:
+    '<path d="M4 20V11h3.5v9zM10.2 20V5h3.6v15zM16.5 20v-6H20v6z" fill="currentColor"/>',
+};
+
+/** Itens da barra lateral. A secao PROFESSOR so aparece para quem tem o cargo. */
+const ACADEMY_SECTIONS = [
+  {
+    id: "aluno",
+    label: "Aluno",
+    professorOnly: false,
+    items: [
+      { id: "resumo", label: "Resumo" },
+      { id: "grade", label: "Grade" },
+      { id: "provas", label: "Provas" },
+    ],
+  },
+  {
+    id: "professor",
+    label: "Professor",
+    professorOnly: true,
+    items: [
+      { id: "agenda", label: "Agenda" },
+      { id: "avaliacoes", label: "Avaliações" },
+      { id: "alunos", label: "Alunos" },
+      { id: "taca", label: "Taça das Casas" },
+      { id: "mundo", label: "Mundo" },
+      { id: "avisos", label: "Avisos" },
+    ],
+  },
+];
+
+const ACADEMY_TABS = [
+  { id: "ficha", label: "Ficha" },
+  { id: "magias", label: "Magias" },
+  { id: "presenca", label: "Presença" },
+  { id: "provas", label: "Provas" },
+  { id: "aulas", label: "Aulas" },
+  { id: "animagia", label: "Animagia" },
+];
+
+const academy = {
+  section: "resumo",
+  tab: "ficha",
+  /** Mes mostrado na Grade (calendario de RP). @type {{ year: number, month: number }|null} */
+  gradeMonth: null,
+  /** Dia selecionado na Grade. @type {{ year: number, month: number, day: number }|null} */
+  gradeDay: null,
+};
+
+const academyEl = {
+  root: /** @type {HTMLElement} */ (document.getElementById("academy")),
+  nav: /** @type {HTMLElement} */ (document.getElementById("academyNav")),
+  main: /** @type {HTMLElement} */ (document.getElementById("academyMain")),
+  back: /** @type {HTMLButtonElement} */ (document.getElementById("academyBack")),
+  matricula: /** @type {HTMLElement} */ (document.getElementById("academyMatricula")),
+  footName: /** @type {HTMLElement} */ (document.getElementById("academyFootName")),
+  footRole: /** @type {HTMLElement} */ (document.getElementById("academyFootRole")),
+};
+
+/**
+ * @param {string} key
+ * @returns {string}
+ */
+function academyIcon(key) {
+  return `<svg viewBox="0 0 24 24" aria-hidden="true">${ACADEMY_ICONS[key] || ACADEMY_ICONS.resumo}</svg>`;
+}
+
+function isAcademyOpen() {
+  return Boolean(academyEl.root) && !academyEl.root.hidden;
+}
+
+function openAcademy() {
+  if (!academyEl.root) return;
+  academy.section = "resumo";
+  academy.tab = "ficha";
+  academy.gradeMonth = null;
+  academy.gradeDay = null;
+  academyEl.root.hidden = false;
+  // O menu ESC some e fica so a Academia, no mesmo quadro (troca suave).
+  document.body.classList.add("academy-open");
+  renderAcademy();
+  callEvent("hcrp-escmenu:refresh", null);
+}
+
+/**
+ * Fecha a Academia e mostra o menu ESC de novo.
+ * @param {boolean} backToMural Volta para o Mural (botao "Voltar ao menu").
+ */
+function closeAcademy(backToMural) {
+  if (!academyEl.root || academyEl.root.hidden) return;
+  academyEl.root.hidden = true;
+  document.body.classList.remove("academy-open");
+  if (backToMural) activate("mural");
+}
+
+/** Dados da Academia vindos do servidor, sempre com formato seguro. */
+function academyData() {
+  const snap = state.snapshot || {};
+  const raw = snap.academy && typeof snap.academy === "object" ? snap.academy : {};
+  const spells = raw.spells && typeof raw.spells === "object" ? raw.spells : {};
+  return {
+    player: snap.player || {},
+    matricula: toNumber(raw.matricula) > 0 ? Math.trunc(toNumber(raw.matricula)) : 0,
+    isProfessor: Boolean(raw.isProfessor),
+    learned: Array.isArray(spells.learned) ? spells.learned : [],
+    known: Array.isArray(spells.known) ? spells.known : [],
+    classes: Array.isArray(raw.classes) ? raw.classes : [],
+    exams: Array.isArray(raw.exams) ? raw.exams : [],
+    animagus: raw.animagus && typeof raw.animagus === "object" ? raw.animagus : null,
+    schedule: Array.isArray(raw.schedule) ? raw.schedule : [],
+    rpNow: raw.rpNow && typeof raw.rpNow === "object" ? raw.rpNow : null,
+  };
+}
+
+/**
+ * @param {number} matricula
+ * @returns {string}
+ */
+function formatMatricula(matricula) {
+  return matricula > 0 ? String(matricula).padStart(5, "0") : "-----";
+}
+
+/**
+ * @param {unknown} value
+ * @param {boolean} withYear
+ * @returns {{ date: string, time: string }}
+ */
+function academyDate(value, withYear) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return { date: "—", time: "" };
+  const d = new Date(n);
+  const pad = (/** @type {number} */ v) => String(v).padStart(2, "0");
+  const date = `${pad(d.getDate())}/${pad(d.getMonth() + 1)}${withYear ? `/${d.getFullYear()}` : ""}`;
+  return { date, time: `${pad(d.getHours())}:${pad(d.getMinutes())}` };
+}
+
+/** Agrupa as aulas por materia: [{ subject, count }], da maior para a menor. */
+function classesBySubject(classes) {
+  /** @type {Map<string, number>} */
+  const counts = new Map();
+  for (const entry of classes) {
+    const subject = String((entry && entry.subject) || "Sem matéria");
+    counts.set(subject, (counts.get(subject) || 0) + 1);
+  }
+  return Array.from(counts, ([subject, count]) => ({ subject, count })).sort((a, b) => b.count - a.count);
+}
+
+/**
+ * @param {Array<any>} exams
+ * @returns {string}
+ */
+function examAverage(exams) {
+  const grades = exams.map((exam) => Number(exam && exam.grade)).filter((grade) => Number.isFinite(grade));
+  if (!grades.length) return "—";
+  const avg = grades.reduce((sum, grade) => sum + grade, 0) / grades.length;
+  return avg.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+}
+
+/** Brasao colorido de Hogwarts (quatro casas). */
+function hogwartsCrestSvg() {
+  return `
+    <svg viewBox="0 0 100 118" role="img" aria-label="Brasao de Hogwarts">
+      <defs>
+        <clipPath id="acadShield"><path d="M50 8 88 18v32c0 26-16 44-38 56C28 94 12 76 12 50V18Z"/></clipPath>
+        <linearGradient id="acadGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1d58a"/><stop offset="1" stop-color="#a57b2c"/></linearGradient>
+      </defs>
+      <path d="M50 3 93 14v36c0 29-18 49-43 62C25 99 7 79 7 50V14Z" fill="url(#acadGold)" stroke="#6b4c17" stroke-width="1.5"/>
+      <g clip-path="url(#acadShield)">
+        <rect x="0" y="0" width="50" height="57" fill="#8f1d1d"/>
+        <rect x="50" y="0" width="50" height="57" fill="#1d5b33"/>
+        <rect x="0" y="57" width="50" height="61" fill="#d9a520"/>
+        <rect x="50" y="57" width="50" height="61" fill="#1e3a78"/>
+        <path d="M24 22c4 2 6 6 5 10-2 4 2 7 6 6M30 42c-4 1-8-1-9-5" fill="none" stroke="#f1d58a" stroke-width="2.2" stroke-linecap="round"/>
+        <path d="M66 20c8 0 10 8 4 12-6 4-2 12 6 10" fill="none" stroke="#d8dde2" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M22 72c3-4 9-5 13-1 3 3 2 8-2 10l-8 4" fill="none" stroke="#3a2a12" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M60 88c5-10 12-14 20-14-4 3-6 7-6 12 4-2 8-2 11 0-8 2-15 4-25 2z" fill="#c7a457"/>
+      </g>
+      <path d="M50 8 88 18v32c0 26-16 44-38 56C28 94 12 76 12 50V18Z" fill="none" stroke="#6b4c17" stroke-width="1.2"/>
+      <path d="M12 57h76M50 8v98" stroke="url(#acadGold)" stroke-width="5"/>
+      <rect x="40" y="46" width="20" height="22" rx="2" fill="url(#acadGold)" stroke="#6b4c17" stroke-width="1"/>
+      <text x="50" y="63" text-anchor="middle" font-family="Georgia, serif" font-size="17" font-weight="700" fill="#5b3f12">H</text>
+    </svg>`;
+}
+
+/** Escudo pequeno de materia (ex.: Feiticos, Aulas de Voo). */
+function subjectBadge() {
+  return `<span class="acad-subject-badge" aria-hidden="true"><svg viewBox="0 0 24 28"><path d="M12 1.5 22 4.5v8.5c0 6.6-4.4 11-10 13.5C6.4 24 2 19.6 2 13V4.5Z" fill="#5c5576" stroke="#2d2a3a" stroke-width="1.2"/><path d="M12 5.5 18.5 7.5v5.6c0 4.2-2.8 7.2-6.5 8.9-3.7-1.7-6.5-4.7-6.5-8.9V7.5Z" fill="#8a86a3" opacity=".55"/><path d="M8.5 17.5 15.5 9" stroke="#1d1b26" stroke-width="1.6" stroke-linecap="round"/></svg></span>`;
+}
+
+function renderAcademyNav(data) {
+  academyEl.nav.innerHTML = ACADEMY_SECTIONS.filter((section) => !section.professorOnly || data.isProfessor)
+    .map(
+      (section) => `
+      <p class="acad-nav-label">${esc(section.label)}</p>
+      ${section.items
+        .map(
+          (item) => `
+        <button class="nav-item ${academy.section === item.id ? "is-active" : ""}" type="button" data-section="${
+            item.id
+          }" aria-label="${esc(item.label)}">
+          <span class="nav-icon">${academyIcon(item.id)}</span>
+          <span class="nav-label">${esc(item.label)}</span>
+        </button>`
+        )
+        .join("")}`
+    )
+    .join('<div class="acad-nav-rule" aria-hidden="true"></div>');
+
+  academyEl.nav.querySelectorAll(".nav-item").forEach((button) => {
+    button.addEventListener("click", () => {
+      academy.section = /** @type {HTMLElement} */ (button).dataset.section || "resumo";
+      renderAcademy();
+    });
+  });
+
+  const player = data.player;
+  academyEl.footName.textContent = String(player.name || "—");
+  academyEl.footRole.textContent = `${houseLabel(player.house)} · ${data.isProfessor ? "Professor(a)" : "Aluno(a)"}`;
+}
+
+function renderAcademy() {
+  if (!isAcademyOpen()) return;
+  const data = academyData();
+
+  // Sem o cargo, a secao PROFESSOR some e nao pode ficar selecionada.
+  const allowed = ACADEMY_SECTIONS.filter((section) => !section.professorOnly || data.isProfessor).flatMap(
+    (section) => section.items.map((item) => item.id)
   );
+  if (!allowed.includes(academy.section)) academy.section = "resumo";
+
+  renderAcademyNav(data);
+  if (academyEl.matricula) academyEl.matricula.textContent = `Nº ${formatMatricula(data.matricula)}`;
+
+  if (academy.section === "resumo") {
+    renderAcademyFolder(data);
+  } else if (academy.section === "grade") {
+    renderAcademyGrade(data);
+  } else {
+    renderAcademySoon();
+  }
+}
+
+/** Paginas ainda sem conteudo: mesma folha de pergaminho com aviso. */
+function renderAcademySoon() {
+  const item = ACADEMY_SECTIONS.flatMap((section) => section.items).find((entry) => entry.id === academy.section);
+  academyEl.main.innerHTML = `
+    <div class="acad-folder is-plain">
+      <div class="acad-sheet">
+        <div class="acad-soon">
+          <span class="acad-soon-icon">${academyIcon(academy.section)}</span>
+          <p class="acad-eyebrow">Academia de Hogwarts</p>
+          <h2 class="acad-soon-title">${esc(item ? item.label : "")}</h2>
+          <p class="acad-italic">Em desenvolvimento. Esta seção estará disponível em breve.</p>
+        </div>
+      </div>
+    </div>`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Grade curricular (calendario na data de RP)                        */
+/* ------------------------------------------------------------------ */
+
+const GRADE_MONTHS = [
+  "Janeiro",
+  "Fevereiro",
+  "Março",
+  "Abril",
+  "Maio",
+  "Junho",
+  "Julho",
+  "Agosto",
+  "Setembro",
+  "Outubro",
+  "Novembro",
+  "Dezembro",
+];
+const GRADE_WEEKDAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+const GRADE_WEEKDAYS_LONG = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"];
+
+/**
+ * Normaliza uma data (aceita dia/mes fora do intervalo). Usa setFullYear para
+ * que anos como 1920 nao sejam reinterpretados.
+ * @param {number} year
+ * @param {number} month 1-12
+ * @param {number} day
+ * @returns {{ year: number, month: number, day: number, weekday: number }}
+ */
+function gradeDate(year, month, day) {
+  const d = new Date(2000, 0, 1, 12);
+  d.setFullYear(year, month - 1, day);
+  return { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(), weekday: d.getDay() };
+}
+
+/**
+ * @param {number} year
+ * @param {number} month
+ * @param {number} day
+ */
+function gradeKey(year, month, day) {
+  return year * 10000 + month * 100 + day;
+}
+
+/** Data e hora atuais do RP (relogio do servidor). */
+function gradeNow(data) {
+  const raw = data.rpNow || {};
+  const real = new Date();
+  const int = (/** @type {unknown} */ v, /** @type {number} */ fb) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : fb);
+  const year = int(raw.year, real.getFullYear());
+  const month = Math.min(12, int(raw.month, real.getMonth() + 1));
+  const day = Math.min(gradeDate(year, month + 1, 0).day, int(raw.day, real.getDate()));
+  const hour = Number.isInteger(Number(raw.hour)) ? Number(raw.hour) : 0;
+  const minute = Number.isInteger(Number(raw.minute)) ? Number(raw.minute) : 0;
+  return { year, month, day, hour, minute };
+}
+
+/** Minutos absolutos para comparar datas/horas do RP. */
+function gradeStamp(year, month, day, hour, minute) {
+  return gradeKey(year, month, day) * 1440 + hour * 60 + minute;
+}
+
+/**
+ * Aulas validas, com o status calculado:
+ * cancelada fica cancelada; o resto vira realizada quando o horario ja passou.
+ * @returns {Map<number, Array<any>>} aulas por dia (gradeKey), ordenadas pelo horario
+ */
+function gradeEntries(data, now) {
+  const nowStamp = gradeStamp(now.year, now.month, now.day, now.hour, now.minute);
+  /** @type {Map<number, Array<any>>} */
+  const byDay = new Map();
+  for (const raw of data.schedule) {
+    if (!raw || typeof raw !== "object") continue;
+    const year = Number(raw.year);
+    const month = Number(raw.month);
+    const day = Number(raw.day);
+    if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) continue;
+    if (month < 1 || month > 12 || day < 1 || day > 31) continue;
+    const hour = Math.max(0, Math.min(23, Number(raw.hour) || 0));
+    const minute = Math.max(0, Math.min(59, Number(raw.minute) || 0));
+    const durationMin = Math.max(0, Number(raw.durationMin) || 0);
+    const declared = String(raw.status || "").toLowerCase();
+    let status = "agendada";
+    if (declared === "cancelada") status = "cancelada";
+    else if (declared === "realizada" || gradeStamp(year, month, day, hour, minute) + durationMin <= nowStamp) status = "realizada";
+
+    const key = gradeKey(year, month, day);
+    const list = byDay.get(key) || [];
+    list.push({ ...raw, year, month, day, hour, minute, durationMin, status });
+    byDay.set(key, list);
+  }
+  for (const list of byDay.values()) list.sort((a, b) => a.hour * 60 + a.minute - (b.hour * 60 + b.minute));
+  return byDay;
+}
+
+/** @param {number} count */
+function gradeCountLabel(count) {
+  return `${count} ${count === 1 ? "aula" : "aulas"}`;
+}
+
+const GRADE_STATUS_LABEL = { agendada: "Agendada", realizada: "Realizada", cancelada: "Cancelada" };
+
+function gradeCard(entry) {
+  const pad = (/** @type {number} */ v) => String(v).padStart(2, "0");
+  const subject = String(entry.subject || "").trim();
+  const title = String(entry.title || subject || "Aula").trim();
+  const professor = String(entry.professor || "").trim();
+  const location = String(entry.location || "").trim();
+  const meta = [subject, professor ? `Prof. ${professor}` : "", location].filter(Boolean).map(esc).join(" · ");
+  return `
+    <article class="grade-card is-${entry.status}">
+      <div class="grade-card-time">
+        <strong>${pad(entry.hour)}:${pad(entry.minute)}</strong>
+        ${entry.durationMin ? `<span>${formatNumber(entry.durationMin)} min</span>` : ""}
+      </div>
+      ${subjectBadge()}
+      <div class="grade-card-main">
+        <p class="grade-card-title">${esc(title)}</p>
+        ${meta ? `<p class="grade-card-meta">${meta}</p>` : ""}
+      </div>
+      <span class="grade-status is-${entry.status}">${GRADE_STATUS_LABEL[entry.status]}</span>
+    </article>`;
+}
+
+function renderAcademyGrade(data) {
+  const now = gradeNow(data);
+  if (!academy.gradeMonth) academy.gradeMonth = { year: now.year, month: now.month };
+  if (!academy.gradeDay) academy.gradeDay = { year: now.year, month: now.month, day: now.day };
+  const view = academy.gradeMonth;
+  const selected = academy.gradeDay;
+  const byDay = gradeEntries(data, now);
+  const todayKey = gradeKey(now.year, now.month, now.day);
+  const selectedKey = gradeKey(selected.year, selected.month, selected.day);
+
+  // Grade de 6 semanas, comecando no domingo da semana do dia 1.
+  const first = gradeDate(view.year, view.month, 1);
+  const cells = [];
+  for (let i = 0; i < 42; i++) {
+    const date = gradeDate(view.year, view.month, 1 - first.weekday + i);
+    const key = gradeKey(date.year, date.month, date.day);
+    const entries = byDay.get(key) || [];
+    const active = entries.filter((entry) => entry.status !== "cancelada");
+    const done = active.length > 0 && active.every((entry) => entry.status === "realizada");
+    const classes = ["grade-day"];
+    if (date.month !== view.month) classes.push("is-outside");
+    if (key === todayKey) classes.push("is-today");
+    if (key === selectedKey) classes.push("is-selected");
+    if (entries.length) classes.push("has-classes");
+    cells.push(`
+      <button class="${classes.join(" ")}" type="button" data-y="${date.year}" data-m="${date.month}" data-d="${date.day}"
+        aria-label="${date.day} de ${GRADE_MONTHS[date.month - 1]}${entries.length ? `, ${gradeCountLabel(entries.length)}` : ""}">
+        <span class="grade-day-num">${date.day}</span>
+        ${entries.length ? `<span class="grade-day-count ${done ? "is-done" : ""}">${gradeCountLabel(entries.length)}</span>` : ""}
+      </button>`);
+  }
+
+  const dayInfo = gradeDate(selected.year, selected.month, selected.day);
+  const dayEntries = byDay.get(selectedKey) || [];
+  const dayTitle = `${GRADE_WEEKDAYS_LONG[dayInfo.weekday]}, ${dayInfo.day} de ${GRADE_MONTHS[dayInfo.month - 1]}`;
+
+  academyEl.main.innerHTML = `
+    <div class="acad-folder is-plain">
+      <div class="acad-sheet grade-sheet">
+        <header class="grade-head">
+          <p class="acad-eyebrow">Escola de Magia e Bruxaria de Hogwarts</p>
+          <h2 class="grade-title">Grade Curricular</h2>
+          <div class="grade-rule" aria-hidden="true"><i></i><b>&#9670;</b><i></i></div>
+        </header>
+
+        <div class="grade-body">
+          <section class="grade-calendar" aria-label="Calendário">
+            <div class="grade-cal-head">
+              <button class="grade-nav-btn" type="button" data-grade-nav="-1" aria-label="Mês anterior">&#8249;</button>
+              <h3 class="grade-month">${GRADE_MONTHS[view.month - 1]} de ${view.year}</h3>
+              <button class="grade-nav-btn" type="button" data-grade-nav="1" aria-label="Próximo mês">&#8250;</button>
+              <button class="grade-today-btn" type="button" data-grade-today>Hoje</button>
+            </div>
+            <div class="grade-weekdays">${GRADE_WEEKDAYS.map((name) => `<span>${name}</span>`).join("")}</div>
+            <div class="grade-grid">${cells.join("")}</div>
+            <p class="acad-italic grade-hint">Clique no dia para ver as aulas.</p>
+          </section>
+
+          <section class="grade-dayview" aria-label="Aulas do dia">
+            <p class="grade-day-title">${esc(dayTitle)}${selectedKey === todayKey ? ' <em>· hoje</em>' : ""}</p>
+            <div class="grade-cards">
+              ${dayEntries.length ? dayEntries.map(gradeCard).join("") : academyEmpty("Nenhuma aula neste dia.")}
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>`;
+
+  academyEl.main.querySelectorAll("[data-grade-nav]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const step = Number(/** @type {HTMLElement} */ (button).dataset.gradeNav) || 0;
+      const next = gradeDate(view.year, view.month + step, 1);
+      academy.gradeMonth = { year: next.year, month: next.month };
+      renderAcademy();
+    });
+  });
+
+  const todayBtn = academyEl.main.querySelector("[data-grade-today]");
+  if (todayBtn) {
+    todayBtn.addEventListener("click", () => {
+      academy.gradeMonth = { year: now.year, month: now.month };
+      academy.gradeDay = { year: now.year, month: now.month, day: now.day };
+      renderAcademy();
+    });
+  }
+
+  academyEl.main.querySelectorAll(".grade-day").forEach((button) => {
+    button.addEventListener("click", () => {
+      const ds = /** @type {HTMLElement} */ (button).dataset;
+      const year = Number(ds.y);
+      const month = Number(ds.m);
+      academy.gradeDay = { year, month, day: Number(ds.d) };
+      academy.gradeMonth = { year, month };
+      renderAcademy();
+    });
+  });
+}
+
+
+function renderAcademyFolder(data) {
+  const counts = {
+    magias: data.learned.length + data.known.length,
+    presenca: data.classes.length,
+    provas: data.exams.length,
+    aulas: data.classes.length,
+  };
+
+  const tabs = ACADEMY_TABS.map((tab) => {
+    let extra = "";
+    if (tab.id === "ficha") extra = `<span class="acad-tab-seal">Nº ${formatMatricula(data.matricula)}</span>`;
+    else if (tab.id !== "animagia") extra = `<span class="acad-tab-count">${formatNumber(counts[tab.id] || 0)}</span>`;
+    return `
+      <button class="acad-tab ${academy.tab === tab.id ? "is-active" : ""}" type="button" data-tab="${tab.id}">
+        ${academyIcon(tab.id)}<span class="acad-tab-label">${esc(tab.label)}</span>${extra}
+      </button>`;
+  }).join("");
+
+  let sheet = "";
+  switch (academy.tab) {
+    case "magias":
+      sheet = academySpellsSheet(data);
+      break;
+    case "presenca":
+      sheet = academyAttendanceSheet(data);
+      break;
+    case "provas":
+      sheet = academyExamsSheet(data);
+      break;
+    case "aulas":
+      sheet = academyClassesSheet(data);
+      break;
+    case "animagia":
+      sheet = academyAnimagusSheet(data);
+      break;
+    default:
+      sheet = academyRecordSheet(data, counts);
+  }
+
+  academyEl.main.innerHTML = `
+    <div class="acad-folder">
+      <div class="acad-tabs" role="tablist">${tabs}</div>
+      <div class="acad-folder-body">
+        <span class="acad-clip" aria-hidden="true"><svg viewBox="0 0 30 90"><path d="M10 22V8a5 5 0 0 1 10 0v62a9 9 0 0 1-18 0V18" fill="none" stroke="url(#clipMetal)" stroke-width="3.2" stroke-linecap="round"/><path d="M15 26v44" fill="none" stroke="url(#clipMetal)" stroke-width="3.2" stroke-linecap="round"/><defs><linearGradient id="clipMetal" x1="0" x2="1"><stop offset="0" stop-color="#8d939a"/><stop offset=".5" stop-color="#e3e7ea"/><stop offset="1" stop-color="#7a8086"/></linearGradient></defs></svg></span>
+        <div class="acad-sheet">${sheet}</div>
+      </div>
+    </div>`;
+
+  academyEl.main.querySelectorAll(".acad-tab").forEach((button) => {
+    button.addEventListener("click", () => {
+      academy.tab = /** @type {HTMLElement} */ (button).dataset.tab || "ficha";
+      renderAcademy();
+    });
+  });
+}
+
+/**
+ * @param {string} title
+ * @param {string} iconKey
+ * @param {number|null} [count]
+ */
+function academySection(title, iconKey, count) {
+  return `<p class="acad-section">${iconKey ? academyIcon(iconKey) : ""}<span>${esc(title)}${
+    count === null || count === undefined ? "" : ` · ${formatNumber(count)}`
+  }</span><i aria-hidden="true"></i></p>`;
+}
+
+/**
+ * @param {string} text
+ */
+function academyEmpty(text) {
+  return `<p class="acad-empty">${esc(text)}</p>`;
+}
+
+/** Barras de aulas por materia (usado na Ficha e na Presenca). */
+function academySubjectBars(classes) {
+  const subjects = classesBySubject(classes);
+  if (!subjects.length) return academyEmpty("Nenhuma aula assistida ainda.");
+  const max = Math.max(...subjects.map((entry) => entry.count));
+  return `<div class="acad-subjects">${subjects
+    .map(
+      (entry) => `
+      <div class="acad-subject">
+        ${subjectBadge()}
+        <div class="acad-subject-main">
+          <div class="acad-subject-row"><span>${esc(entry.subject)}</span><em>${formatNumber(entry.count)} ${
+            entry.count === 1 ? "aula" : "aulas"
+          }</em></div>
+          <div class="acad-bar"><i style="width:${Math.round((entry.count / max) * 100)}%"></i></div>
+        </div>
+      </div>`
+    )
+    .join("")}</div>`;
+}
+
+function academyRecordSheet(data, counts) {
+  const player = data.player;
+  const portrait = state.portrait
+    ? `<img src="${esc(state.portrait)}" alt="Retrato do personagem" />`
+    : `<span class="acad-portrait-initial">${esc(String(player.name || "?").charAt(0).toUpperCase())}</span>`;
+
+  return `
+    <header class="acad-record-head">
+      <div class="acad-crest">${hogwartsCrestSvg()}</div>
+      <div class="acad-record-id">
+        <p class="acad-eyebrow">Escola de Magia e Bruxaria de Hogwarts</p>
+        <h2 class="acad-record-title">Boletim Acadêmico</h2>
+        <p class="acad-record-name"><strong>${esc(player.name || "—")}</strong> <em>· ${esc(
+    houseLabel(player.house)
+  )}</em></p>
+        <p class="acad-record-matricula">Matrícula Nº <strong>${formatMatricula(data.matricula)}</strong></p>
+      </div>
+      <div class="acad-portrait" id="academyPortrait">${portrait}</div>
+    </header>
+    <div class="acad-divider" aria-hidden="true"><i></i><b></b><i></i></div>
+    <div class="acad-metrics">
+      <div class="acad-metric">${academyIcon("magias")}<strong>${formatNumber(counts.magias)}</strong><span>Magias</span></div>
+      <div class="acad-metric">${academyIcon("presenca")}<strong>${formatNumber(
+    counts.aulas
+  )}</strong><span>Aulas assistidas</span></div>
+      <div class="acad-metric">${academyIcon("provas")}<strong>${formatNumber(counts.provas)}</strong><span>Provas</span></div>
+      <div class="acad-metric">${academyIcon("media")}<strong>${esc(examAverage(data.exams))}</strong><span>Média geral</span></div>
+    </div>
+    ${academySection("Resumo por matéria", "chart")}
+    ${academySubjectBars(data.classes)}
+    <p class="acad-italic acad-foot">Use as abas da pasta para ver magias, presença, provas e aulas.</p>`;
+}
+
+function academySpellsSheet(data) {
+  const learnedRows = data.learned
+    .map((entry) => {
+      const when = academyDate(entry && entry.at, true);
+      return `
+        <tr>
+          <td><span class="acad-spell-dot">${academyIcon("magias")}</span><strong>${esc(
+            spellLabel(String((entry && entry.spell) || "")).toUpperCase()
+          )}</strong></td>
+          <td>${esc((entry && entry.subject) || "—")} <span class="acad-sep">|</span> <span class="acad-mono">${esc(
+            when.date
+          )}</span> <span class="acad-mono">${esc(when.time)}</span></td>
+          <td>${esc((entry && entry.professor) || "—")}</td>
+        </tr>`;
+    })
+    .join("");
+
+  const knownRows = data.known
+    .map(
+      (spell) => `
+        <tr>
+          <td><span class="acad-spell-dot is-dark">${academyIcon("magias")}</span><strong>${esc(
+            spellLabel(String(spell)).toUpperCase()
+          )}</strong></td>
+          <td>— <span class="acad-sep">/</span> <em>já conhecida</em></td>
+          <td>—</td>
+        </tr>`
+    )
+    .join("");
+
+  const table = (/** @type {string} */ rows) => `
+    <table class="acad-table">
+      <thead><tr><th>Magia</th><th>Aprendida em</th><th>Professor</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+
+  return `
+    ${academySection("Magias aprendidas em aula", "magias", data.learned.length)}
+    ${data.learned.length ? table(learnedRows) : academyEmpty("Nenhuma magia aprendida em aula.")}
+    ${academySection("Magias que já conhecia", "", data.known.length)}
+    ${data.known.length ? table(knownRows) : academyEmpty("Nenhuma magia conhecida.")}`;
+}
+
+function academyAttendanceSheet(data) {
+  return `${academySection("Presença por matéria", "presenca")}${academySubjectBars(data.classes)}`;
+}
+
+function academyExamsSheet(data) {
+  if (!data.exams.length) {
+    return `${academySection("Provas e notas", "provas")}${academyEmpty("Nenhuma prova feita.")}`;
+  }
+  const rows = data.exams
+    .map((exam) => {
+      const when = academyDate(exam && exam.at, false);
+      const grade = Number(exam && exam.grade);
+      return `
+        <tr>
+          <td><span class="acad-mono">${esc(when.date)}${when.time ? `, ${esc(when.time)}` : ""}</span></td>
+          <td><strong>${esc((exam && exam.title) || "Prova")}</strong> <em>(${esc((exam && exam.subject) || "—")})</em></td>
+          <td>${Number.isFinite(grade) ? esc(grade.toLocaleString("pt-BR", { maximumFractionDigits: 1 })) : "—"}</td>
+        </tr>`;
+    })
+    .join("");
+  return `
+    ${academySection("Provas e notas", "provas")}
+    <table class="acad-table">
+      <thead><tr><th>Data</th><th>Prova</th><th>Nota</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
+function academyClassesSheet(data) {
+  if (!data.classes.length) {
+    return `${academySection("Aulas assistidas", "aulas")}${academyEmpty("Nenhuma aula assistida.")}`;
+  }
+  const rows = data.classes
+    .slice()
+    .sort((a, b) => toNumber(b && b.at) - toNumber(a && a.at))
+    .map((entry) => {
+      const when = academyDate(entry && entry.at, false);
+      return `
+        <tr>
+          <td><span class="acad-mono">${esc(when.date)}${when.time ? `, ${esc(when.time)}` : ""}</span></td>
+          <td><strong>${esc((entry && entry.title) || "Aula")}</strong> <em>(${esc(
+            (entry && entry.subject) || "—"
+          )})</em></td>
+          <td>${esc((entry && entry.professor) || "—")}</td>
+        </tr>`;
+    })
+    .join("");
+  return `
+    ${academySection("Aulas assistidas", "aulas")}
+    <table class="acad-table">
+      <thead><tr><th>Data</th><th>Aula</th><th>Professor</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
+function academyAnimagusSheet(data) {
+  const animagus = data.animagus;
+  if (!animagus) {
+    return `${academySection("Animagia", "animagia")}${academyEmpty("Nenhum registro de animagia.")}`;
+  }
+  return `
+    ${academySection("Animagia", "animagia")}
+    <p class="acad-record-name"><strong>${esc(animagus.form || "Forma desconhecida")}</strong></p>
+    <p class="acad-italic">${esc(animagus.note || "")}</p>`;
+}
+
+if (academyEl.back) {
+  academyEl.back.addEventListener("click", () => closeAcademy(true));
 }
 
 function renderPets() {
@@ -1139,6 +1877,10 @@ function renderSettings() {
         <div><p>Animacoes</p><small>Transicoes suaves ao abrir e navegar.</small></div>
         <button class="toggle ${motion ? "is-on" : ""}" type="button" data-setting="motion" aria-label="Animacoes"></button>
       </div>
+      <div class="setting-row">
+        <div><p>Configuracoes do jogo</p><small>Graficos, audio, controles e acessibilidade. O menu fecha e voce aperta Esc para abrir.</small></div>
+        <button class="btn-gold" type="button" id="openNativeSettings">Abrir</button>
+      </div>
     </div>
     <p class="muted" style="margin-top:18px;font-size:12px;line-height:1.6">Para sair do menu, pressione Esc. As configuracoes ficam salvas neste computador.</p>`
   );
@@ -1157,6 +1899,14 @@ function renderSettings() {
       }
     });
   });
+
+  const nativeBtn = document.getElementById("openNativeSettings");
+  if (nativeBtn) {
+    nativeBtn.addEventListener("click", () => {
+      // O client fecha este menu e libera so a aba Configuracoes nativa.
+      callEvent("hcrp-escmenu:nativeSettings", null);
+    });
+  }
 }
 
 function renderTickets() {
@@ -1378,6 +2128,7 @@ window.addEventListener("hcrp-escmenu:data", (event) => {
   state.snapshot = payload;
   renderBoard();
   if (state.page !== "mural") renderPage(state.page);
+  if (isAcademyOpen()) renderAcademy();
 });
 
 window.addEventListener("hcrp-escmenu:portrait", (event) => {
@@ -1388,6 +2139,8 @@ window.addEventListener("hcrp-escmenu:portrait", (event) => {
   el.portraitImage.src = image;
   el.portraitImage.hidden = false;
   el.portraitFallback.style.opacity = "0";
+  const academyPortrait = document.getElementById("academyPortrait");
+  if (academyPortrait) academyPortrait.innerHTML = `<img src="${esc(image)}" alt="Retrato do personagem" />`;
 });
 
 window.addEventListener("hcrp-escmenu:actionResult", (event) => {
@@ -1415,15 +2168,42 @@ window.addEventListener("hcrp-escmenu:ticketResult", (event) => {
 });
 
 window.addEventListener("keydown", (event) => {
-  if (state.page === "inventario" && /^F[1-4]$/.test(event.key)) {
+  if (state.page === "inventario" && !isAcademyOpen() && /^F[1-4]$/.test(event.key)) {
     event.preventDefault();
     useShortcut(Number(event.key.slice(1)) - 1);
     return;
   }
   if (event.key === "Escape") {
     event.preventDefault();
+    // Com a Academia aberta o Esc tambem fecha tudo e volta ao jogo.
     closeMenu();
+    return;
   }
+  // Tecla I (fisica, vale para qualquer layout): vai para o Inventario ou,
+  // se ja estiver nele, fecha o menu. Ignorada enquanto o jogador digita.
+  if (event.code === "KeyI" && !event.ctrlKey && !event.altKey && !event.metaKey && !isTypingTarget(event.target)) {
+    event.preventDefault();
+    if (state.page === "inventario" && !isAcademyOpen()) closeMenu();
+    else activate("inventario");
+  }
+});
+
+/**
+ * @param {EventTarget|null} target
+ * @returns {boolean}
+ */
+function isTypingTarget(target) {
+  const node = /** @type {HTMLElement|null} */ (target);
+  if (!node || !node.tagName) return false;
+  const tag = node.tagName.toLowerCase();
+  return tag === "input" || tag === "textarea" || tag === "select" || node.isContentEditable;
+}
+
+// O client pede uma pagina especifica (ex.: tecla I abre direto no Inventario).
+window.addEventListener("hcrp-escmenu:page", (event) => {
+  const payload = /** @type {CustomEvent} */ (event).detail;
+  const page = payload && typeof payload.page === "string" ? payload.page : "";
+  if (NAV_ITEMS.some((item) => item.id === page)) activate(page);
 });
 
 window.addEventListener("resize", () => {

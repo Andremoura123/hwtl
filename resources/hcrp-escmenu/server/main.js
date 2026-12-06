@@ -19,6 +19,8 @@ const RESOURCE_NAME = "hcrp-escmenu";
 const SERVER_ROOT = process.cwd();
 const DATA_DIR = path.join(SERVER_ROOT, "data", "hogwarts-rp");
 const TICKETS_FILE = path.join(DATA_DIR, "tickets.json");
+// Somente leitura: magias liberadas pelo hcrp-admin (nao escrevemos neste arquivo).
+const ADMIN_STATE_FILE = path.join(DATA_DIR, "admin-state.json");
 const MENU_STATE_FILE = path.join(DATA_DIR, "escmenu.json");
 
 const MAX_TICKETS = 400;
@@ -214,6 +216,82 @@ function clearItemFromShortcuts(player, itemId) {
  * @param {Player} player
  * @param {any} client
  */
+/**
+ * Magias que o jogador ja tem liberadas (LockIDs salvos pelo hcrp-admin).
+ * @param {Player} player
+ * @returns {string[]}
+ */
+function knownSpellsOf(player) {
+  try {
+    if (!fs.existsSync(ADMIN_STATE_FILE)) return [];
+    const raw = JSON.parse(fs.readFileSync(ADMIN_STATE_FILE, "utf8"));
+    const spells = raw && raw.playerSpells && typeof raw.playerSpells === "object" ? raw.playerSpells : {};
+    const entry = spells[player.accountId || `net_${player.id}`];
+    const lockIds = entry && Array.isArray(entry.lockIds) ? entry.lockIds : [];
+    return lockIds.filter((id) => typeof id === "string" && id.length > 0);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Dados do menu Academia de Hogwarts. Aulas, presenca, provas e animagia
+ * ainda nao tem sistema no servidor: vao vazios e a UI mostra o estado vazio.
+ * @param {Player} player
+ * @param {any} profile
+ */
+/**
+ * Data e hora de RP atuais (relogio do servidor). Ano 0 = ano nativo do jogo;
+ * nesse caso usa o ano de RP do config do hcrp-core.
+ */
+function rpNow() {
+  let year = 0;
+  try {
+    year = Number(World.year) || 0;
+  } catch {
+    year = 0;
+  }
+  if (!year) {
+    try {
+      const cfg = core.getConfig();
+      year = cfg && cfg.rpDate ? Number(cfg.rpDate.year) || 0 : 0;
+    } catch {
+      year = 0;
+    }
+  }
+  try {
+    return {
+      day: Number(World.day) || 1,
+      month: Number(World.month) || 1,
+      year: year || 1920,
+      hour: Number(World.hour) || 0,
+      minute: Number(World.minute) || 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function academyOf(player, profile) {
+  const matricula = Number(profile.matricula);
+  return {
+    matricula: Number.isInteger(matricula) && matricula > 0 ? matricula : null,
+    isProfessor: typeof core.isProfessor === "function" ? Boolean(core.isProfessor(player)) : false,
+    spells: {
+      learned: [],
+      known: knownSpellsOf(player),
+    },
+    classes: [],
+    exams: [],
+    animagus: null,
+    // Grade: aulas agendadas pelos professores (ainda sem sistema). Formato:
+    // { id, day, month, year, hour, minute, durationMin, title, subject,
+    //   professor, location, status: "agendada"|"realizada"|"cancelada" }
+    schedule: [],
+    rpNow: rpNow(),
+  };
+}
+
 function buildSnapshot(player, client) {
   const profile = core.ensureProfile(player);
   const catalog = economy.getCatalog();
@@ -308,6 +386,7 @@ function buildSnapshot(player, client) {
       points: Math.trunc(Number(standings[entry.id]) || 0),
     })).sort((a, b) => b.points - a.points),
     tickets: ticketsOf(player),
+    academy: academyOf(player, profile),
     client: client && typeof client === "object" ? client : {},
   };
 }

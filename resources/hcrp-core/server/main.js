@@ -26,6 +26,12 @@ const DATA_FILE = path.join(DATA_DIR, "players.json");
 // reinicios e a atualizacoes que substituem a pasta resources.
 const ADMINS_FILE = path.join(DATA_DIR, "admins.json");
 const SAVE_DELAY_MS = 2500;
+/** De quanto em quanto tempo a posicao dos jogadores e lida para a "Ultima localizacao". */
+const POSITION_SNAPSHOT_MS = 10000;
+/** Distancia minima (cm) andada para gravar uma nova "Ultima localizacao". */
+const POSITION_MIN_MOVE_CM = 100;
+/** Espera apos o teleporte do spawn antes de comecar a gravar a posicao. */
+const POSITION_TRACK_DELAY_MS = 3000;
 
 /**
  * @typedef {Object} SpawnConfig
@@ -69,6 +75,7 @@ const SAVE_DELAY_MS = 2500;
  * @property {number} chatRateLimitMs
  * @property {RpDateConfig} rpDate
  * @property {NeedsConfig} needs
+ * @property {string[]} professores accountIds com cargo de professor (ate existir o sistema de cargos)
  */
 
 /**
@@ -83,6 +90,7 @@ const SAVE_DELAY_MS = 2500;
  * @property {number} createdAt
  * @property {number} lastSeen
  * @property {{ x: number, y: number, z: number, yaw: number }|null} lastPosition
+ * @property {number} matricula Numero de matricula na Academia (1, 2, 3... por ordem de cadastro)
  */
 
 /** @type {CoreConfig} */
@@ -99,6 +107,7 @@ const DEFAULT_CONFIG = {
   chatRateLimitMs: 1200,
   rpDate: { day: 11, month: 2, year: 1920 },
   needs: { tickIntervalMs: 60000, hungerDecay: 1, thirstDecay: 2 },
+  professores: [],
 };
 
 /** @type {CoreConfig} */
@@ -116,6 +125,8 @@ let dirty = false;
 let saveTimer = null;
 /** @type {any} */
 let autosaveInterval = null;
+/** @type {any} */
+let positionInterval = null;
 
 const HOUSE_IDS = ["Gryffindor", "Hufflepuff", "Ravenclaw", "Slytherin"];
 
@@ -184,6 +195,16 @@ function isAdmin(player) {
   return Boolean(player.accountId) && adminList.includes(player.accountId);
 }
 
+/**
+ * Cargo de professor. Por enquanto vem da lista "professores" do config.json;
+ * quando o sistema de cargos existir, so esta funcao precisa mudar.
+ * @param {Player} player
+ * @returns {boolean}
+ */
+function isProfessor(player) {
+  return Boolean(player.accountId) && config.professores.includes(player.accountId);
+}
+
 // ---------------------------------------------------------------------------
 // Configuracao
 // ---------------------------------------------------------------------------
@@ -236,6 +257,9 @@ function loadConfig() {
         hungerDecay: clampInt(rawNeeds.hungerDecay, 0, 25, DEFAULT_CONFIG.needs.hungerDecay),
         thirstDecay: clampInt(rawNeeds.thirstDecay, 0, 25, DEFAULT_CONFIG.needs.thirstDecay),
       },
+      professores: Array.isArray(raw.professores)
+        ? raw.professores.filter((id) => typeof id === "string" && id.trim().length > 0).map((id) => id.trim())
+        : [],
     };
 
     console.log(
@@ -330,6 +354,7 @@ function loadData() {
     }
 
     data = { version: 1, players: raw.players };
+    backfillMatriculas();
     console.log(
       `[${RESOURCE_NAME}] ${Object.keys(data.players).length} perfil(is) carregado(s) de data/hogwarts-rp/players.json.`
     );
@@ -408,6 +433,41 @@ function notifyProfileChanged(player) {
  * @param {Player} player
  * @returns {PlayerProfile}
  */
+/**
+ * @param {unknown} value
+ * @returns {value is number}
+ */
+function isValidMatricula(value) {
+  return typeof value === "number" && Number.isInteger(value) && value > 0;
+}
+
+/**
+ * Proximo numero de matricula livre: maior existente + 1. Numeros nunca sao
+ * reaproveitados e continuam crescendo (1, 2, ... 300, 301 ... 1000 ...).
+ * @returns {number}
+ */
+function nextMatricula() {
+  let max = 0;
+  for (const profile of Object.values(data.players)) {
+    if (profile && isValidMatricula(profile.matricula) && profile.matricula > max) max = profile.matricula;
+  }
+  return max + 1;
+}
+
+/** Da matricula aos perfis antigos que ainda nao tem, por ordem de cadastro. */
+function backfillMatriculas() {
+  const missing = Object.values(data.players)
+    .filter((profile) => profile && typeof profile === "object" && !isValidMatricula(profile.matricula))
+    .sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0));
+  for (const profile of missing) {
+    profile.matricula = nextMatricula();
+  }
+  if (missing.length > 0) {
+    dirty = true;
+    console.log(`[${RESOURCE_NAME}] matricula atribuida a ${missing.length} perfil(is) antigo(s).`);
+  }
+}
+
 function ensureProfile(player) {
   const key = profileKey(player);
   let profile = data.players[key];
@@ -424,8 +484,14 @@ function ensureProfile(player) {
       createdAt: Date.now(),
       lastSeen: Date.now(),
       lastPosition: null,
+      matricula: nextMatricula(),
     };
     data.players[key] = profile;
+    dirty = true;
+  }
+
+  if (!isValidMatricula(profile.matricula)) {
+    profile.matricula = nextMatricula();
     dirty = true;
   }
 
@@ -707,9 +773,12 @@ Events.on("resourceStart", (resourceName) => {
       position: { x: config.spawn.x, y: config.spawn.y, z: config.spawn.z },
       yaw: config.spawn.yaw,
     });
+    // Quem ja esta jogando continua tendo a "Ultima localizacao" gravada.
+    if (isWorldLoaded(player)) positionTracked.add(player.id);
   }
 
   autosaveInterval = setInterval(saveData, 60000);
+  positionInterval = setInterval(snapshotPositions, POSITION_SNAPSHOT_MS);
   console.log(`[${RESOURCE_NAME}] pronto.`);
 });
 
@@ -720,9 +789,19 @@ Events.on("resourceStop", (resourceName) => {
     clearInterval(autosaveInterval);
     autosaveInterval = null;
   }
+  if (positionInterval) {
+    clearInterval(positionInterval);
+    positionInterval = null;
+  }
   if (saveTimer) {
     clearTimeout(saveTimer);
     saveTimer = null;
+  }
+
+  // Grava onde cada jogador esta agora: desligar o servidor nao passa pelo
+  // playerDisconnect, entao sem isso a "Ultima localizacao" ficava antiga.
+  for (const player of PlayerManager.getAll()) {
+    recordLastPosition(player, 0);
   }
 
   dirty = true;
@@ -762,6 +841,9 @@ Events.on("playerConnect", (player) => {
   };
 
   // A escolha so e aceita uma vez por conexao (ver hcrp-spawn:select).
+  // Ate o teleporte do spawn terminar, a posicao NAO e gravada: o jogador
+  // esta na escola so temporariamente e isso apagaria a "Ultima localizacao".
+  positionTracked.delete(player.id);
   spawnPending.add(player.id);
   pendingTeleports.delete(player.id);
   worldLoaded.delete(player.id);
@@ -794,24 +876,13 @@ Events.on("playerDisconnect", (player) => {
   const profile = ensureProfile(player);
   profile.lastSeen = Date.now();
 
-  // Tenta salvar a última posição conhecida (pode não estar disponível no disconnect).
-  // player.location() traz o yaw em graus; player.rotation e um quaternion,
-  // entao rotation.z NAO e o yaw (era o que deixava o personagem virado errado).
-  try {
-    const loc = typeof player.location === "function" ? player.location() : null;
-    const pos = loc || player.position;
-    if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && Number.isFinite(pos.z)) {
-      profile.lastPosition = {
-        x: Math.round(pos.x),
-        y: Math.round(pos.y),
-        z: Math.round(pos.z),
-        yaw: loc && Number.isFinite(loc.yaw) ? loc.yaw : 0,
-      };
-    }
-  } catch (e) {
-    // Ignora se não conseguir obter posição
-  }
+  // Grava a posicao de saida so se o jogador ja tinha passado pela tela de
+  // spawn (senao seria a escola, onde o jogo o coloca durante a conexao).
+  // Se location() nao estiver mais disponivel, fica a ultima gravada pelo
+  // snapshot periodico. Nunca usa player.position, que pode estar velho.
+  recordLastPosition(player, 0);
 
+  positionTracked.delete(player.id);
   spawnPending.delete(player.id);
   pendingTeleports.delete(player.id);
   worldLoaded.delete(player.id);
@@ -918,6 +989,82 @@ const pendingTeleports = new Map();
 const worldLoaded = new Set();
 
 /**
+ * Jogadores que ja passaram pelo spawn nesta conexao: so destes a posicao
+ * e gravada como "Ultima localizacao".
+ * @type {Set<number>}
+ */
+const positionTracked = new Set();
+
+/**
+ * Posicao atual do jogador, so se estiver no mapa aberto (Overland). Em
+ * mapas separados (masmorras, interiores) as coordenadas nao valem no mapa
+ * aberto, entao a ultima posicao do mapa aberto e mantida.
+ * @param {Player} player
+ * @returns {{ x: number, y: number, z: number, yaw: number }|null}
+ */
+function readOpenWorldPosition(player) {
+  try {
+    // location() traz o yaw em graus; player.rotation e um quaternion.
+    const loc = typeof player.location === "function" ? player.location() : null;
+    if (!loc) return null;
+    const area = String(loc.areaId || "").toLowerCase();
+    if (area !== "" && area !== "overland") return null;
+    if (!Number.isFinite(loc.x) || !Number.isFinite(loc.y) || !Number.isFinite(loc.z)) return null;
+    return {
+      x: Math.round(loc.x),
+      y: Math.round(loc.y),
+      z: Math.round(loc.z),
+      yaw: Number.isFinite(loc.yaw) ? loc.yaw : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Grava a posicao atual como "Ultima localizacao" do perfil.
+ * @param {Player} player
+ * @param {number} minMoveCm So grava se andou pelo menos isto desde a ultima gravacao.
+ * @returns {boolean} true se o perfil mudou.
+ */
+function recordLastPosition(player, minMoveCm) {
+  if (!positionTracked.has(player.id)) return false;
+  const pos = readOpenWorldPosition(player);
+  if (!pos) return false;
+
+  const profile = ensureProfile(player);
+  const prev = profile.lastPosition;
+  if (prev && Math.hypot(pos.x - prev.x, pos.y - prev.y, pos.z - prev.z) < minMoveCm) return false;
+
+  profile.lastPosition = pos;
+  return true;
+}
+
+/** Snapshot periodico: protege a posicao se o servidor fechar de repente. */
+function snapshotPositions() {
+  let changed = false;
+  for (const player of PlayerManager.getAll()) {
+    if (recordLastPosition(player, POSITION_MIN_MOVE_CM)) changed = true;
+  }
+  if (changed) scheduleSave();
+}
+
+/**
+ * Comeca a gravar a posicao depois que o teleporte do spawn termina.
+ * A espera evita gravar uma leitura antiga (ainda na escola) logo apos o teleporte.
+ * @param {Player} player
+ */
+function startPositionTracking(player) {
+  const playerId = player.id;
+  const sessionKey = sessionKeys.get(playerId);
+  setTimeout(() => {
+    // Mesmo jogador, ainda conectado nesta mesma sessao.
+    if (sessionKeys.get(playerId) !== sessionKey || spawnPending.has(playerId)) return;
+    positionTracked.add(playerId);
+  }, POSITION_TRACK_DELAY_MS);
+}
+
+/**
  * @param {Player} player
  * @returns {boolean}
  */
@@ -964,6 +1111,12 @@ function teleportToSpawn(player, location) {
   player
     .teleportAsync(location.x, location.y, location.z, { yaw: location.yaw, snapToGround: true })
     .then((completion) => {
+      // Daqui em diante o jogador esta jogando de verdade (no destino, ou onde
+      // ficou se o teleporte falhou): sua posicao passa a ser gravada.
+      startPositionTracking(player);
+      // O personagem ja esta no destino (ou ficou onde estava, se falhou):
+      // o cliente do hcrp-spawn pode tirar a tela preta.
+      player.emit("hcrp-spawn:arrived", JSON.stringify({ ok: completion.status === 0 }));
       if (completion.status === 0) {
         console.log(`[${RESOURCE_NAME}] ${nickname} spawnou em ${location.id}.`);
         return;
@@ -1061,6 +1214,7 @@ Exports.register("store", {
   restoreNeedsOnRevive,
   setHouse,
   isAdmin,
+  isProfessor,
   addGalleons,
   spendGalleons,
   transferGalleons,
