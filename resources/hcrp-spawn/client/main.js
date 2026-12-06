@@ -204,6 +204,12 @@ Events.on("hcrp-spawn:open", (spawnData) => {
   initView();
 });
 
+// Outro resource (hcrp-character) pede a tela preta sem passar pela escolha de spawn:
+// ela cobre o teleporte e sai quando o servidor avisar a chegada.
+Events.on("hcrp-spawn:fade-start", () => {
+  startFade();
+});
+
 // O servidor (hcrp-core) avisa quando o teleporte do spawn terminou.
 Events.on("hcrp-spawn:arrived", () => {
   if (fadeView === null || fadeLeaving) return;

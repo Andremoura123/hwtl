@@ -28,6 +28,34 @@
         "resources/hcrp-spawn/ui"
       ],
       "port": 5518
+    },
+    {
+      "name": "ui-economy",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5519",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "resources/hcrp-economy/ui"
+      ],
+      "port": 5519
+    },
+    {
+      "name": "ui-houses",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5520",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "resources"
+      ],
+      "port": 5520
     }
   ]
 }

@@ -50,7 +50,7 @@ const el = {
   playersList: /** @type {HTMLElement} */ (document.getElementById("playersList")),
   moneyBalance: /** @type {HTMLElement} */ (document.getElementById("moneyBalance")),
   moneyAmount: /** @type {HTMLInputElement} */ (document.getElementById("moneyAmount")),
-  houseSelect: /** @type {HTMLSelectElement} */ (document.getElementById("houseSelect")),
+  resetHouseBtn: /** @type {HTMLButtonElement|null} */ (document.getElementById("resetHouseBtn")),
   broomTierSelect: /** @type {HTMLSelectElement} */ (document.getElementById("broomTierSelect")),
   broomSpeedInput: /** @type {HTMLInputElement} */ (document.getElementById("broomSpeedInput")),
   catalogQuery: /** @type {HTMLInputElement} */ (document.getElementById("catalogQuery")),
@@ -236,8 +236,9 @@ function renderTargetHeader() {
     : "—";
 
   el.moneyBalance.textContent = String(t.galleons);
-  if (HOUSE_PT[t.house] && t.house !== "Unaffiliated") {
-    el.houseSelect.value = t.house;
+  if (el.resetHouseBtn) {
+    // Sem casa nao ha o que resetar: o jogador ja pode fazer a cerimonia.
+    el.resetHouseBtn.disabled = !HOUSE_PT[t.house] || t.house === "Unaffiliated";
   }
   el.broomTierSelect.value = String(t.broomUpgradeTier ?? 1);
   el.broomSpeedInput.value = String(t.broomSpeedMultiplier ?? 1);
@@ -1026,7 +1027,25 @@ document.getElementById("healBtn")?.addEventListener("click", () => sendAction({
 document.getElementById("killBtn")?.addEventListener("click", () => sendAction({ action: "playerMod", op: "kill", targetId: currentTargetId() }));
 document.getElementById("invulnOnBtn")?.addEventListener("click", () => sendAction({ action: "playerMod", op: "invuln", targetId: currentTargetId(), value: true }));
 document.getElementById("invulnOffBtn")?.addEventListener("click", () => sendAction({ action: "playerMod", op: "invuln", targetId: currentTargetId(), value: false }));
-document.getElementById("setHouseBtn")?.addEventListener("click", () => sendAction({ action: "playerMod", op: "house", targetId: currentTargetId(), value: el.houseSelect.value }));
+// Resetar casa: dois cliques (o segundo confirma em ate 4 s). O jogador volta a ficar
+// sem casa e precisa refazer a cerimonia do Chapeu Seletor.
+/** @type {any} */
+let resetHouseTimer = null;
+el.resetHouseBtn?.addEventListener("click", () => {
+  const button = /** @type {HTMLButtonElement} */ (el.resetHouseBtn);
+  if (resetHouseTimer === null) {
+    button.textContent = "Confirmar reset";
+    resetHouseTimer = setTimeout(() => {
+      resetHouseTimer = null;
+      button.textContent = "Resetar casa";
+    }, 4000);
+    return;
+  }
+  clearTimeout(resetHouseTimer);
+  resetHouseTimer = null;
+  button.textContent = "Resetar casa";
+  sendAction({ action: "playerMod", op: "resetHouse", targetId: currentTargetId() });
+});
 document.getElementById("setBroomTierBtn")?.addEventListener("click", () => sendAction({ action: "playerMod", op: "broomTier", targetId: currentTargetId(), value: Number(el.broomTierSelect.value) }));
 document.getElementById("setBroomSpeedBtn")?.addEventListener("click", () => sendAction({ action: "playerMod", op: "broomSpeed", targetId: currentTargetId(), value: Number(el.broomSpeedInput.value) }));
 document.getElementById("gearZeroBtn")?.addEventListener("click", () => sendAction({ action: "playerMod", op: "gearMult", targetId: currentTargetId(), value: 0 }));

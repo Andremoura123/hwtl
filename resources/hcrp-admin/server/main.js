@@ -146,6 +146,9 @@ const NPC_PRESETS = [
   { id: "Goblin_Grunt", label: "Duende Soldado", category: "Humanoides" },
 ];
 
+/** Conjuntos extras de magias por padrao: 3 = os 4 conjuntos (F1-F4) liberados. */
+const DEFAULT_BONUS_LOADOUTS = 3;
+
 /** Magias nativas organizadas por categoria (nome do slot + LockID). */
 const SPELL_PRESETS = [
   { name: "Revelio", lockId: "Spell_Revelio", category: "Essenciais", label: "Revelio" },
@@ -275,15 +278,19 @@ function saveState() {
  */
 function syncSavedSpellsToPlayer(player) {
   if (!player.accountId) return;
-  const saved = adminState.playerSpells[player.accountId];
-  if (!saved) return;
+  // Sem registro: nenhuma magia extra, mas os 4 conjuntos (F1-F4) liberados.
+  const saved = adminState.playerSpells[player.accountId] || {
+    lockIds: [],
+    relockIds: [],
+    bonusLoadouts: DEFAULT_BONUS_LOADOUTS,
+  };
 
   player.emit(
     "hcrp-admin:applySpellPolicy",
     JSON.stringify({
       lockIds: Array.isArray(saved.lockIds) ? saved.lockIds : [],
       relockIds: Array.isArray(saved.relockIds) ? saved.relockIds : [],
-      bonusLoadouts: Number.isInteger(saved.bonusLoadouts) ? saved.bonusLoadouts : 0,
+      bonusLoadouts: Number.isInteger(saved.bonusLoadouts) ? saved.bonusLoadouts : DEFAULT_BONUS_LOADOUTS,
     })
   );
 }
@@ -423,7 +430,7 @@ function buildTargetDetails(target) {
     spells: {
       savedLockIds: savedSpells?.lockIds || [],
       savedRelockIds: savedSpells?.relockIds || [],
-      bonusLoadouts: savedSpells?.bonusLoadouts || 0,
+      bonusLoadouts: savedSpells ? savedSpells.bonusLoadouts || 0 : DEFAULT_BONUS_LOADOUTS,
       live: reportedSpells,
     },
   };
@@ -956,7 +963,7 @@ function handleSpellAction(admin, data) {
   const current = adminState.playerSpells[accountKey] || {
     lockIds: [],
     relockIds: [],
-    bonusLoadouts: 0,
+    bonusLoadouts: DEFAULT_BONUS_LOADOUTS,
   };
 
   const lockSet = new Set(current.lockIds);
@@ -1016,7 +1023,8 @@ function handleSpellAction(admin, data) {
     adminState.playerSpells[accountKey] = {
       lockIds: [],
       relockIds: allLocks,
-      bonusLoadouts: 0,
+      // Bloquear as magias nao tira os conjuntos F1-F4.
+      bonusLoadouts: current.bonusLoadouts,
     };
     saveState();
     syncSavedSpellsToPlayer(target);
@@ -1245,14 +1253,19 @@ function handlePlayerMod(admin, data) {
     const on = Boolean(data.value);
     target.setGearTraits(on);
     sendFeedback(admin, true, `Traits de roupas de ${target.nickname}: ${on ? "ATIVOS" : "DESATIVADOS"}.`);
-  } else if (op === "house") {
-    const house = String(data.value || "");
-    if (!HOUSES.includes(/** @type {any} */ (house))) {
-      return sendFeedback(admin, false, "Casa invalida.");
+  } else if (op === "resetHouse") {
+    // A casa so e definida pela cerimonia do Chapeu Seletor (hcrp-houses).
+    // O admin pode apenas devolver o jogador ao estado "sem casa".
+    if (!core.resetHouse(target)) {
+      return sendFeedback(admin, false, `${target.nickname} ja esta sem casa.`);
     }
-    core.setHouse(target, house);
-    target.house = /** @type {any} */ (house);
-    sendFeedback(admin, true, `Casa de ${target.nickname} alterada para ${house}.`);
+    Events.emit("hcrp-houses:houseReset", target);
+    Chat.sendToPlayer(target, "Sua casa foi resetada pela administracao. Procure o Chapeu Seletor no Salao Principal.", {
+      author: "Chapeu Seletor",
+      color: 0xffd700ff,
+    });
+    console.log(`[${RESOURCE_NAME}] ${admin.nickname} resetou a casa de ${target.nickname}.`);
+    sendFeedback(admin, true, `Casa de ${target.nickname} resetada. O jogador precisa refazer a cerimonia.`);
   } else {
     return sendFeedback(admin, false, "Modificacao desconhecida.");
   }
@@ -1383,4 +1396,44 @@ Events.onClient("hcrp-admin:action", (player, payload) => {
     console.error(`[${RESOURCE_NAME}] Erro na acao '${action}':`, error);
     sendFeedback(player, false, `Erro interno: ${error.message || error}`);
   }
+});
+
+// Catalogo de magias para outros resources (ex.: aba Magias do hcrp-escmenu).
+// Nome legivel dos itens nativos (usado pelo inventario do hcrp-escmenu).
+Exports.register("nativeItems", {
+  /** @param {string} itemId */
+  humanize: (itemId) => humanizeItemId(itemId) || String(itemId || ""),
+});
+
+Exports.register("spells", {
+  /** @returns {Array<{ name: string, lockId: string, category: string, label: string }>} */
+  getPresets: () => SPELL_PRESETS.map((preset) => ({ ...preset })),
+  /**
+   * Libera uma magia para o jogador (mesmo registro do "unlock" do painel admin).
+   * Usado pela Academia quando o aluno conclui a licao da aula.
+   * @param {Player} player
+   * @param {string} lockId
+   * @returns {boolean}
+   */
+  grant: (player, lockId) => {
+    const id = String(lockId || "").trim();
+    if (!player || !player.accountId || !id) return false;
+    const current = adminState.playerSpells[player.accountId] || {
+      lockIds: [],
+      relockIds: [],
+      bonusLoadouts: DEFAULT_BONUS_LOADOUTS,
+    };
+    const lockSet = new Set(current.lockIds);
+    const relockSet = new Set(current.relockIds);
+    lockSet.add(id);
+    relockSet.delete(id);
+    adminState.playerSpells[player.accountId] = {
+      lockIds: Array.from(lockSet),
+      relockIds: Array.from(relockSet),
+      bonusLoadouts: current.bonusLoadouts,
+    };
+    saveState();
+    syncSavedSpellsToPlayer(player);
+    return true;
+  },
 });

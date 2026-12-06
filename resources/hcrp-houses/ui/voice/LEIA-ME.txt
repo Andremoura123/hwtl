@@ -1,0 +1,23 @@
+VOZ DO CHAPEU SELETOR
+=====================
+
+Cada fala do Chapeu tem um arquivo de audio proprio nesta pasta.
+A lista completa (nome do arquivo + texto + como falar) esta em:
+  - ROTEIRO.txt (nesta pasta), facil de copiar fala por fala
+  - docs/roteiro-voz-chapeu.md (mesma coisa, com tabelas)
+
+COMO ADICIONAR
+1. Gere cada fala na IA de voz com o texto EXATO do roteiro (a pontuacao
+   orienta a interpretacao: "..." = pausa, "!" = enfase).
+2. Salve com o nome do arquivo do roteiro + .mp3 (ex.: intro-1.mp3,
+   pergunta-bolsa.mp3, casa-grifinoria.mp3) aqui em ui/voice/.
+3. Rode "npm run sync" e reinicie o servidor.
+
+O texto na tela espera a fala terminar, entao o tempo do audio vira a pausa.
+Fala sem arquivo aparece so em texto: da para ir adicionando aos poucos.
+Outro formato (ogg, wav, m4a) ou volume: ajuste em config.js.
+
+SE MUDAR UM TEXTO
+Os textos ficam em resources/hcrp-houses/server/main.js (INTROS, REACTIONS,
+QUESTIONS, TIEBREAKERS, THINKING, VERDICTS). Mudou o texto, gere o audio de novo
+para a fala continuar batendo com a tela.

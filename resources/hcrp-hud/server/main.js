@@ -2,7 +2,7 @@
  * hcrp-hud (servidor)
  * ------------------------------------------------------------------
  * Sincroniza dados autoritativos para a HUD permanente do Eldoria RP:
- *   - personagem (nome, casa, galeoes, fome, sede, atalhos F1/F2)
+ *   - personagem (nome, casa, galeoes, fome, sede, atalhos 5-8)
  *   - mundo RP (hora, minuto, dia, mes, ano, online e cadastrados)
  *   - distancias reais de voz por tier
  *   - decaimento periodico de fome e sede e restauracao ao reviver
@@ -63,20 +63,20 @@ function resolveItemIcon(itemId, catalogItem) {
 }
 
 /**
- * Resolve os dois primeiros atalhos rapidos (F1 e F2) do inventario RP.
+ * Resolve os quatro atalhos rapidos (teclas 5 a 8) do inventario RP.
  * @param {Player} player
  * @param {Record<string, number>} ownedItems
  * @returns {Array<{ itemId: string, name: string, icon: string, quantity: number } | null>}
  */
 function resolveTopShortcuts(player, ownedItems) {
-  let shortcuts = [null, null];
+  let shortcuts = [null, null, null, null];
   try {
     if (escmenu && typeof escmenu.getShortcuts === "function") {
       const raw = escmenu.getShortcuts(player);
-      if (Array.isArray(raw)) shortcuts = [raw[0] || null, raw[1] || null];
+      if (Array.isArray(raw)) shortcuts = [raw[0] || null, raw[1] || null, raw[2] || null, raw[3] || null];
     }
   } catch {
-    shortcuts = [null, null];
+    shortcuts = [null, null, null, null];
   }
 
   const catalog = economy && typeof economy.getCatalog === "function" ? economy.getCatalog() : [];
@@ -84,6 +84,24 @@ function resolveTopShortcuts(player, ownedItems) {
 
   return shortcuts.map((itemId) => {
     if (typeof itemId !== "string" || !itemId) return null;
+    // Item nativo (vassoura, montaria, pocao do jogo): o hcrp-escmenu sabe descrever.
+    if (itemId.startsWith("native:")) {
+      let info = null;
+      try {
+        info = escmenu && typeof escmenu.describeShortcut === "function" ? escmenu.describeShortcut(player, itemId) : null;
+      } catch {
+        info = null;
+      }
+      if (!info) return null;
+      return {
+        itemId,
+        name: info.name,
+        icon: /broom/i.test(itemId) ? "broom" : "star",
+        quantity: info.quantity,
+        nativeId: info.nativeId,
+        art: info.art,
+      };
+    }
     const qty = Math.trunc(Number(ownedItems[itemId]) || 0);
     if (qty <= 0) return null;
     const item = catalogById.get(itemId) || null;
@@ -92,6 +110,9 @@ function resolveTopShortcuts(player, ownedItems) {
       name: item ? item.name : itemId,
       icon: resolveItemIcon(itemId, item),
       quantity: qty,
+      // Mesmo icone do jogo do inventario (nativeIcon do catalogo ou a criatura da montaria).
+      nativeId: item && item.nativeIcon ? item.nativeIcon : item && item.effect === "mount" && item.mountId ? item.mountId : undefined,
+      art: item && item.effect === "mount" ? (item.mountKind === "broom" ? "broom" : "mount") : item && item.consumable ? "potion" : undefined,
     };
   });
 }

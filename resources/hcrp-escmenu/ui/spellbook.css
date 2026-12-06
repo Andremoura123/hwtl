@@ -1,0 +1,328 @@
+/*
+ * hcrp-escmenu - Janela "Magias"
+ * Reaproveita o quadro da Academia (.academy / .academy-frame / .acad-folder /
+ * .acad-sheet). Aqui ficam so os componentes proprios: teclas 1-4 e lista.
+ */
+
+/* Teclas 1-4 */
+.sp-keys {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(8px, 1vw, 16px);
+  margin-top: 10px;
+}
+
+.sp-key {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 92px;
+  padding: 12px 12px 10px;
+  border: 1px solid rgba(120, 90, 45, 0.45);
+  background: rgba(120, 90, 45, 0.08);
+  color: var(--acad-ink);
+}
+
+.sp-key.is-filled {
+  border-color: #7a5c2a;
+  background: rgba(200, 169, 106, 0.22);
+}
+
+.sp-key.is-target {
+  outline: 2px solid #7a5c2a;
+}
+
+.sp-key-num {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid #7a5c2a;
+  background: rgba(27, 24, 18, 0.88);
+  color: var(--gold-bright);
+  font-family: var(--serif);
+  font-size: 13px;
+}
+
+.sp-key-name {
+  flex: 1;
+  font-family: var(--serif);
+  font-size: clamp(12px, 0.95vw, 15px);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.sp-key.is-empty .sp-key-name {
+  font-weight: 400;
+  font-style: italic;
+  color: var(--acad-ink-soft);
+}
+
+.sp-key-clear {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border: 1px solid rgba(120, 90, 45, 0.5);
+  background: transparent;
+  color: var(--acad-ink-soft);
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.sp-key-clear:hover {
+  background: rgba(120, 90, 45, 0.18);
+  color: var(--acad-ink);
+}
+
+/* Lista de magias aprendidas */
+.sp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.sp-row {
+  border: 1px solid rgba(120, 90, 45, 0.35);
+  background: rgba(255, 252, 240, 0.35);
+}
+
+.sp-row.is-picking {
+  border-color: #7a5c2a;
+  background: rgba(200, 169, 106, 0.22);
+}
+
+.sp-row-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 12px;
+}
+
+.sp-row-main .acad-spell-dot {
+  flex: none;
+  margin-right: 0;
+}
+
+.sp-row-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sp-row-info strong {
+  font-family: var(--serif);
+  font-size: clamp(13px, 1vw, 16px);
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.sp-row-info small {
+  font-size: 11px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--acad-ink-label);
+}
+
+.sp-badge {
+  padding: 2px 8px;
+  border: 1px solid #7a5c2a;
+  background: rgba(27, 24, 18, 0.88);
+  color: var(--gold-bright);
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.sp-equip {
+  flex: none;
+  padding: 6px 14px;
+  border: 1px solid #7a5c2a;
+  background: rgba(27, 24, 18, 0.9);
+  color: var(--gold-bright);
+  font-family: var(--serif);
+  font-size: 11px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.2s var(--ease), color 0.2s var(--ease);
+}
+
+.sp-equip:hover:not(:disabled) {
+  background: #7a5c2a;
+  color: #fff6dc;
+}
+
+.sp-equip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Escolha da tecla */
+.sp-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px 10px;
+  border-top: 1px dashed rgba(120, 90, 45, 0.45);
+  font-size: 12px;
+  color: var(--acad-ink-soft);
+}
+
+.sp-pick-key {
+  display: grid;
+  place-items: center;
+  min-width: 34px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid #7a5c2a;
+  background: rgba(255, 252, 240, 0.6);
+  color: var(--acad-ink);
+  font-family: var(--serif);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.sp-pick-key:hover {
+  background: #7a5c2a;
+  color: #fff6dc;
+}
+
+.sp-pick-key.is-current {
+  background: rgba(27, 24, 18, 0.9);
+  color: var(--gold-bright);
+}
+
+.sp-pick-cancel {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: var(--acad-ink-soft);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (max-width: 900px) {
+  .sp-keys {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Conjuntos F1-F4 */
+.sp-sets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(8px, 1vw, 16px);
+  margin-top: 10px;
+}
+
+.sp-set {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid rgba(120, 90, 45, 0.45);
+  background: rgba(120, 90, 45, 0.08);
+  color: var(--acad-ink);
+  cursor: pointer;
+  transition: background 0.2s var(--ease), border-color 0.2s var(--ease);
+}
+
+.sp-set:hover {
+  background: rgba(200, 169, 106, 0.16);
+}
+
+.sp-set.is-open {
+  border-color: #7a5c2a;
+  background: rgba(200, 169, 106, 0.24);
+  outline: 2px solid #7a5c2a;
+}
+
+.sp-set.is-active {
+  box-shadow: inset 0 0 0 1px rgba(27, 24, 18, 0.85), 0 0 14px rgba(200, 169, 106, 0.45);
+}
+
+.sp-set.is-locked {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.sp-set-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sp-set-head .sp-key-num {
+  width: auto;
+  min-width: 30px;
+  padding: 0 4px;
+}
+
+.sp-set-title {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--serif);
+  font-size: clamp(12px, 0.95vw, 15px);
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sp-set-head .sp-badge {
+  padding: 1px 6px;
+  font-size: 9px;
+}
+
+.sp-set-spells {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.sp-set-spells li {
+  display: flex;
+  gap: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sp-set-spells li b {
+  color: var(--acad-ink-label);
+}
+
+.sp-set-spells li.is-free {
+  color: var(--acad-ink-soft);
+}
+
+.sp-set-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--acad-ink-soft);
+}
+
+.sp-set-locked {
+  margin: 0;
+  font-style: italic;
+  font-size: 12px;
+  color: var(--acad-ink-soft);
+}
+
+@media (max-width: 900px) {
+  .sp-sets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

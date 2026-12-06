@@ -749,6 +749,14 @@ body.is-closing .escmenu {
   max-height: clamp(120px, 18vh, 196px);
 }
 
+.crest img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: clamp(120px, 18vh, 196px);
+  object-fit: contain;
+}
+
 /* ------------------------------------------------------------------ */
 /* Atalhos                                                             */
 /* ------------------------------------------------------------------ */
@@ -1674,7 +1682,9 @@ body.is-closing .escmenu {
   opacity: 0.9;
 }
 
-.detail-crest svg {
+.detail-crest svg,
+.detail-crest img {
+  display: block;
   width: 100%;
   height: auto;
 }
@@ -2762,4 +2772,138 @@ body.no-particles #particles {
   .escmenu.inventory-mode .inv-slot .qty {
     font-size: 9px;
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Taca das Casas                                                      */
+/* ------------------------------------------------------------------ */
+
+/* A Taca desenha o proprio cabecalho dentro do quadro. */
+.view-detail.is-cup .detail-head {
+  display: none;
+}
+
+.cup-head {
+  margin-bottom: clamp(14px, 2.2vh, 24px);
+}
+
+.cup-head h2 {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: clamp(20px, 1.9vw, 30px);
+  font-variant: small-caps;
+  letter-spacing: 1.2px;
+  color: var(--gold-bright);
+  text-shadow: 0 0 14px rgba(200, 169, 106, 0.22);
+}
+
+.cup-head p {
+  margin: 6px 0 0;
+  font-size: clamp(11px, 0.8vw, 13px);
+  color: var(--ink-muted);
+}
+
+.cup-list {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(10px, 1.6vh, 16px);
+}
+
+.cup-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: clamp(40px, 3.4vw, 56px) clamp(44px, 3.6vw, 58px) 1fr auto;
+  align-items: center;
+  gap: clamp(10px, 1vw, 18px);
+  min-height: clamp(58px, 9vh, 76px);
+  padding: 6px clamp(18px, 1.8vw, 28px) 9px clamp(14px, 1.2vw, 20px);
+  border-radius: 3px 3px 0 0;
+  background: linear-gradient(
+    90deg,
+    rgba(var(--cup-tone), 0.92) 0%,
+    rgba(var(--cup-tone), 0.55) 38%,
+    rgba(var(--cup-tone), 0.12) 70%,
+    rgba(255, 255, 255, 0.02) 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.cup-pos {
+  font-family: var(--serif);
+  font-size: clamp(18px, 1.5vw, 24px);
+  color: #e9d6a6;
+  text-align: center;
+}
+
+.cup-crest {
+  display: grid;
+  place-items: center;
+  height: clamp(42px, 6vh, 52px);
+}
+
+.cup-crest img {
+  max-width: 100%;
+  max-height: 100%;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.55));
+}
+
+.cup-name {
+  min-width: 0;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: clamp(16px, 1.35vw, 22px);
+  font-variant: small-caps;
+  letter-spacing: 0.8px;
+  color: #f3e6c4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cup-points {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.cup-points strong {
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: clamp(20px, 1.8vw, 28px);
+  color: #f6ebcf;
+}
+
+.cup-points small {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+/* Barra de pontos na base de cada linha (relativa a casa lider). */
+.cup-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+}
+
+.cup-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: #6d7079;
+  transition: width 0.5s var(--ease);
+}
+
+.cup-rank-1 .cup-bar > i {
+  background: linear-gradient(90deg, #b48a3c, #e7c879);
+}
+
+.cup-rank-2 .cup-bar > i {
+  background: linear-gradient(90deg, #a9adb3, #e2e5e9);
+}
+
+.cup-rank-3 .cup-bar > i {
+  background: linear-gradient(90deg, #b9782b, #e0a446);
 }

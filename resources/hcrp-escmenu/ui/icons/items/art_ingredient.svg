@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="bag" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d8b98a"/><stop offset="1" stop-color="#7d5a33"/></linearGradient>
+    <linearGradient id="gem" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e3c8ff"/><stop offset="1" stop-color="#7a4fc0"/></linearGradient>
+  </defs>
+  <path d="M22 20h20l-3 6c9 4 13 12 12 20-1 7-8 11-19 11S14 53 13 46c-1-8 3-16 12-20Z" fill="url(#bag)" stroke="#5a3d1d" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M24 26h16" stroke="#5a3d1d" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M26 20l2-8h8l2 8" fill="none" stroke="#5a3d1d" stroke-width="1.4" stroke-linejoin="round"/>
+  <path d="M32 34l6 6-6 9-6-9Z" fill="url(#gem)" stroke="#4a2c80" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M26 40h12" stroke="#4a2c80" stroke-width=".9" opacity=".7"/>
+</svg>

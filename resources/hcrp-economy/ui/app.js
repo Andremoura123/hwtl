@@ -1,6 +1,7 @@
 /**
  * Pagina da loja.
  * Roda dentro da Web View do ArcaneMP; fala com o client.js por callEvent.
+ * Layout: grade de itens a esquerda, detalhe + quantidade + compra a direita.
  */
 
 /**
@@ -16,6 +17,7 @@
  * @property {number} maxOwned
  * @property {string} effect
  * @property {string} effectText
+ * @property {string} nativeIcon
  * @property {string} requires
  * @property {string} requiresName
  * @property {boolean} locked
@@ -50,21 +52,22 @@ const state = {
     subtitle: "Pocoes, doces e bugigangas",
     description: "Pocoes, doces e bugigangas para a sua vida em Hogwarts.",
   },
-  /** @type {string} */
   category: "Todos",
+  search: "",
+  /** @type {"name"|"price"} */
+  sort: "name",
+  sortDesc: false,
+  /** @type {string} */
+  selectedId: "",
+  quantity: 1,
   /** @type {Set<string>} */
   pending: new Set(),
+  status: { message: "", kind: "info" },
+  /** @type {{ id: string, name: string, quantity: number } | null} */
+  lastBuy: null,
 };
 
-const EFFECT_LABELS = {
-  heal: "Cura",
-  potion: "Pocao",
-  wand: "Varinha",
-  broom: "Vassoura",
-  message: "Consumivel",
-  none: "",
-};
-
+/** Itens RP com desenho proprio em icons/items/<id>.svg. */
 const ITEM_ART_IDS = new Set([
   "cerveja_amanteigada",
   "doce_abelha",
@@ -85,242 +88,403 @@ const ITEM_ART_IDS = new Set([
 const balanceEl = /** @type {HTMLElement} */ (document.getElementById("balance"));
 const tabsEl = /** @type {HTMLElement} */ (document.getElementById("tabs"));
 const gridEl = /** @type {HTMLElement} */ (document.getElementById("grid"));
-const statusEl = /** @type {HTMLElement} */ (document.getElementById("status"));
+const detailEl = /** @type {HTMLElement} */ (document.getElementById("detail"));
 const closeButton = /** @type {HTMLButtonElement} */ (document.getElementById("close"));
-const eyebrowEl = /** @type {HTMLElement} */ (document.getElementById("shop-eyebrow"));
 const titleEl = /** @type {HTMLElement} */ (document.getElementById("shop-title"));
 const ledeEl = /** @type {HTMLElement} */ (document.getElementById("shop-lede"));
+const countEl = /** @type {HTMLElement} */ (document.getElementById("item-count"));
+const searchEl = /** @type {HTMLInputElement} */ (document.getElementById("search"));
+const sortButtons = /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll(".sort-btn"));
 
 /** @type {number|null} */
 let statusTimer = null;
 
+// ---------------------------------------------------------------------------
+// Utilidades
+// ---------------------------------------------------------------------------
+
+/** @param {string} text */
+function fold(text) {
+  return String(text || "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase();
+}
+
+/** @param {number} value */
+function formatNumber(value) {
+  try {
+    return new Intl.NumberFormat("pt-BR").format(value);
+  } catch {
+    return String(value);
+  }
+}
+
 /**
- * @param {string} message
- * @param {"info"|"success"|"error"} [kind]
+ * @param {string} tag
+ * @param {string} [className]
+ * @param {string} [text]
  */
-function setStatus(message, kind = "info") {
-  statusEl.textContent = message;
-  statusEl.classList.toggle("is-success", kind === "success");
-  statusEl.classList.toggle("is-error", kind === "error");
-
-  if (statusTimer !== null) {
-    window.clearTimeout(statusTimer);
-    statusTimer = null;
-  }
-
-  if (kind !== "info") {
-    statusTimer = window.setTimeout(() => {
-      statusEl.classList.remove("is-success", "is-error");
-      statusEl.textContent = `Saldo: ${state.data.balance} galeao(oes).`;
-      statusTimer = null;
-    }, 4200);
-  }
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
 }
 
-function renderBalance() {
-  balanceEl.textContent = String(state.data.balance);
+/** @param {number} amount */
+function priceNode(amount) {
+  const wrap = el("span");
+  wrap.append(el("span", "coin sm"), document.createTextNode(formatNumber(amount)));
+  return wrap;
 }
+
+/**
+ * Medalhao com o icone do item: icone do jogo (icons/native), senao o desenho
+ * RP (icons/items), senao a inicial do nome.
+ * @param {ShopItem} item
+ * @param {boolean} [large]
+ */
+function medal(item, large = false) {
+  const box = el("span", large ? "medal lg" : "medal");
+  const letter = () => {
+    box.replaceChildren();
+    box.textContent = item.name.charAt(0).toUpperCase();
+  };
+
+  /** @type {string[]} */
+  const sources = [];
+  if (item.nativeIcon) sources.push(`icons/native/${item.nativeIcon}.png`);
+  if (ITEM_ART_IDS.has(item.id)) sources.push(`icons/items/${encodeURIComponent(item.id)}.svg`);
+  if (sources.length === 0) {
+    letter();
+    return box;
+  }
+
+  const img = document.createElement("img");
+  img.alt = "";
+  img.draggable = false;
+  let index = 0;
+  img.onerror = () => {
+    index += 1;
+    if (index < sources.length) img.src = sources[index];
+    else letter();
+  };
+  img.src = sources[0];
+  box.append(img);
+  return box;
+}
+
+/** @param {ShopItem} item */
+function remainingRoom(item) {
+  return Math.max(0, item.maxOwned - item.owned);
+}
+
+/** Maior quantidade que o jogador pode comprar agora (0 = nenhuma). @param {ShopItem} item */
+function maxBuyable(item) {
+  if (item.locked) return 0;
+  const room = item.stackable ? remainingRoom(item) : item.owned > 0 ? 0 : 1;
+  const affordable = item.price > 0 ? Math.floor(state.data.balance / item.price) : room;
+  return Math.max(0, Math.min(room, affordable));
+}
+
+/** Quantidade maxima do seletor (mesmo sem saldo, para mostrar o total). @param {ShopItem} item */
+function maxSelectable(item) {
+  if (!item.stackable) return 1;
+  return Math.max(1, remainingRoom(item));
+}
+
+function selectedItem() {
+  return state.data.items.find((item) => item.id === state.selectedId) || null;
+}
+
+function visibleItems() {
+  const query = fold(state.search.trim());
+  const list = state.data.items.filter((item) => {
+    if (state.category !== "Todos" && item.category !== state.category) return false;
+    if (query && !fold(item.name).includes(query)) return false;
+    return true;
+  });
+  list.sort((a, b) => {
+    const diff = state.sort === "price" ? a.price - b.price : a.name.localeCompare(b.name, "pt-BR");
+    const tie = diff === 0 ? a.name.localeCompare(b.name, "pt-BR") : diff;
+    return state.sortDesc ? -tie : tie;
+  });
+  return list;
+}
+
+// ---------------------------------------------------------------------------
+// Render
+// ---------------------------------------------------------------------------
 
 function renderHeader() {
   const data = state.data;
-  eyebrowEl.textContent = data.eyebrow || "Hogsmeade";
   titleEl.textContent = data.title || "Emporio do Beco";
-
   const lede = [data.subtitle, data.description]
     .map((part) => String(part || "").trim())
     .filter(Boolean)
     .filter((part, index, list) => list.indexOf(part) === index)
     .join(" - ");
   ledeEl.textContent = lede || "Pocoes, doces e bugigangas para a sua vida em Hogwarts.";
+  countEl.textContent = String(data.items.length);
+  balanceEl.textContent = formatNumber(data.balance);
   document.title = `${titleEl.textContent} - Hogwarts RP`;
 }
 
 function renderTabs() {
-  const categories = ["Todos", ...state.data.categories];
-  const fragment = document.createDocumentFragment();
-
-  for (const category of categories) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "tab";
-    button.textContent = category;
-    button.classList.toggle("is-active", category === state.category);
-    button.addEventListener("click", () => {
-      state.category = category;
-      renderTabs();
-      renderGrid();
-    });
-    fragment.append(button);
-  }
-
-  tabsEl.replaceChildren(fragment);
+  const categories = state.data.categories.length > 1 ? ["Todos", ...state.data.categories] : [];
+  tabsEl.hidden = categories.length === 0;
+  tabsEl.replaceChildren(
+    ...categories.map((category) => {
+      const button = /** @type {HTMLButtonElement} */ (el("button", "chip", category));
+      button.type = "button";
+      button.classList.toggle("is-active", category === state.category);
+      button.addEventListener("click", () => {
+        state.category = category;
+        renderTabs();
+        renderGrid();
+      });
+      return button;
+    })
+  );
 }
 
-/**
- * @param {ShopItem} item
- * @returns {HTMLButtonElement}
- */
-function createBuyButton(item) {
-  const button = document.createElement("button");
+function renderSort() {
+  for (const button of sortButtons) {
+    const key = button.dataset.sort;
+    const active = key === state.sort;
+    button.classList.toggle("is-active", active);
+    if (key === "price") button.textContent = active ? (state.sortDesc ? "Preço ↓" : "Preço ↑") : "Preço";
+    if (key === "name") button.textContent = active && state.sortDesc ? "Z-A" : "A-Z";
+  }
+}
+
+/** @param {ShopItem} item */
+function cardNote(item) {
+  if (item.locked) return { text: "Bloqueado", muted: true };
+  if (!item.stackable && item.owned > 0) return { text: "Já possui", muted: true };
+  if (item.stackable && remainingRoom(item) === 0) return { text: "Limite atingido", muted: true };
+  if (item.price > state.data.balance) return { text: "Saldo insuficiente", muted: false };
+  return { text: "", muted: false };
+}
+
+function renderGrid() {
+  const list = visibleItems();
+  if (list.length === 0) {
+    gridEl.replaceChildren(el("p", "empty", state.data.items.length ? "Nenhum item encontrado." : "A loja está vazia no momento."));
+    return;
+  }
+  if (!list.some((item) => item.id === state.selectedId)) {
+    selectItem(list[0].id, false);
+  }
+
+  gridEl.replaceChildren(
+    ...list.map((item) => {
+      const card = /** @type {HTMLButtonElement} */ (el("button", "card"));
+      card.type = "button";
+      card.classList.toggle("is-selected", item.id === state.selectedId);
+      card.addEventListener("click", () => selectItem(item.id, true));
+
+      const stock = el("span", "card-stock", "∞");
+      stock.title = "Estoque ilimitado";
+      const note = cardNote(item);
+      const noteEl = el("span", note.muted ? "card-note is-muted" : "card-note", note.text);
+      const price = el("span", "card-price");
+      price.append(el("span", "coin"), document.createTextNode(formatNumber(item.price)));
+
+      card.append(stock, medal(item), el("p", "card-name", item.name), price, noteEl);
+      return card;
+    })
+  );
+}
+
+function renderDetail() {
+  const item = selectedItem();
+  if (!item) {
+    detailEl.replaceChildren(el("div", "detail-empty", "Escolha um item."));
+    return;
+  }
+
+  const fragment = document.createDocumentFragment();
+  fragment.append(medal(item, true));
+  fragment.append(el("div", "detail-category", item.category));
+  fragment.append(el("h2", "detail-name", item.name));
+
+  const chips = el("div", "detail-chips");
+  const stockChip = el("span", "", "Estoque ");
+  stockChip.append(el("b", "", "∞"));
+  const ownedChip = el("span", "", "Você tem ");
+  ownedChip.append(el("b", "", String(item.owned)));
+  chips.append(stockChip, ownedChip);
+  fragment.append(chips);
+
+  const divider = el("div", "divider");
+  divider.append(el("span", "diamond"));
+  fragment.append(divider);
+
+  fragment.append(el("p", "detail-desc", item.description || "Sem descrição."));
+  if (item.locked && item.lockReason) fragment.append(el("p", "detail-lock", item.lockReason));
+  else if (item.requiresName) fragment.append(el("p", "detail-req", `Requer: ${item.requiresName}`));
+
+  // Quantidade
+  const selectMax = maxSelectable(item);
+  state.quantity = Math.max(1, Math.min(selectMax, state.quantity));
+  const singular = !item.stackable;
+
+  fragment.append(el("div", "qty-label", "Quantidade"));
+  const qty = el("div", "qty");
+  const minus = /** @type {HTMLButtonElement} */ (el("button", "qty-btn", "−"));
+  minus.type = "button";
+  minus.disabled = singular || state.quantity <= 1;
+  minus.addEventListener("click", () => setQuantity(state.quantity - 1));
+
+  const input = /** @type {HTMLInputElement} */ (el("input", "qty-value"));
+  input.type = "text";
+  input.inputMode = "numeric";
+  input.value = String(state.quantity);
+  input.disabled = singular;
+  input.addEventListener("change", () => setQuantity(Number.parseInt(input.value, 10) || 1));
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") input.blur();
+  });
+
+  const plus = /** @type {HTMLButtonElement} */ (el("button", "qty-btn", "+"));
+  plus.type = "button";
+  plus.disabled = singular || state.quantity >= selectMax;
+  plus.addEventListener("click", () => setQuantity(state.quantity + 1));
+
+  const max = /** @type {HTMLButtonElement} */ (el("button", "qty-max", "MÁX"));
+  max.type = "button";
+  max.disabled = singular || maxBuyable(item) <= 1;
+  max.addEventListener("click", () => setQuantity(Math.max(1, maxBuyable(item))));
+  qty.append(minus, input, plus, max);
+  fragment.append(qty);
+
+  // Resumo
+  const total = item.price * state.quantity;
+  const after = state.data.balance - total;
+  const summary = el("div", "summary");
+  const row = (label, value, extra = "") => {
+    const line = el("div", `summary-row ${extra}`.trim());
+    line.append(el("span", "", label), value);
+    return line;
+  };
+  summary.append(row("Preço por unidade", priceNode(item.price)));
+  summary.append(row("Total", priceNode(total), "total"));
+  const afterNode = priceNode(after);
+  if (after < 0) afterNode.classList.add("is-negative");
+  summary.append(row("Saldo depois", afterNode));
+  fragment.append(summary);
+
+  // Botao
+  const button = /** @type {HTMLButtonElement} */ (el("button", "buy"));
   button.type = "button";
-  button.className = "buy";
-
   const pending = state.pending.has(item.id);
-  const atLimit = item.owned >= item.maxOwned;
-  const tooExpensive = item.price > state.data.balance;
-
   if (pending) {
     button.textContent = "Enviando...";
     button.disabled = true;
   } else if (item.locked) {
     button.textContent = "Bloqueado";
     button.disabled = true;
-    if (item.lockReason) button.title = item.lockReason;
-  } else if (atLimit) {
-    button.textContent = item.stackable ? "Limite" : "Ja possui";
+  } else if (!item.stackable && item.owned > 0) {
+    button.textContent = item.effect === "wand" || item.effect === "broom" ? "Já adquirido" : "Já possui";
     button.disabled = true;
-  } else if (tooExpensive) {
-    button.textContent = "Sem saldo";
+  } else if (item.stackable && remainingRoom(item) === 0) {
+    button.textContent = "Limite atingido";
+    button.disabled = true;
+  } else if (after < 0) {
+    button.textContent = "Saldo insuficiente";
     button.disabled = true;
   } else {
-    button.textContent = "Comprar";
+    button.textContent = state.quantity > 1 ? `Comprar ${state.quantity}` : "Comprar";
     button.addEventListener("click", () => buy(item));
   }
+  fragment.append(button);
 
-  return button;
+  const status = el("p", "status", state.status.message);
+  if (state.status.kind === "success") status.classList.add("is-success");
+  if (state.status.kind === "error") status.classList.add("is-error");
+  fragment.append(status);
+
+  detailEl.replaceChildren(fragment);
+}
+
+function renderAll() {
+  renderHeader();
+  renderTabs();
+  renderSort();
+  renderGrid();
+  renderDetail();
+}
+
+// ---------------------------------------------------------------------------
+// Acoes
+// ---------------------------------------------------------------------------
+
+/**
+ * @param {string} id
+ * @param {boolean} rerender
+ */
+function selectItem(id, rerender) {
+  if (state.selectedId !== id) {
+    state.selectedId = id;
+    state.quantity = 1;
+  }
+  if (rerender) {
+    renderGrid();
+    renderDetail();
+  }
+}
+
+/** @param {number} value */
+function setQuantity(value) {
+  const item = selectedItem();
+  if (!item) return;
+  state.quantity = Math.max(1, Math.min(maxSelectable(item), Math.trunc(value) || 1));
+  renderDetail();
 }
 
 /**
- * @param {ShopItem} item
- * @returns {HTMLElement}
+ * @param {string} message
+ * @param {"info"|"success"|"error"} [kind]
  */
-function createCard(item) {
-  const card = document.createElement("article");
-  card.className = "card";
-
-  const top = document.createElement("div");
-  top.className = "card-top";
-
-  const icon = document.createElement("span");
-  icon.className = "icon";
-  if (ITEM_ART_IDS.has(item.id)) {
-    icon.classList.add("has-art");
-    const art = document.createElement("img");
-    art.className = "item-art";
-    art.src = `icons/items/${encodeURIComponent(item.id)}.svg`;
-    art.alt = "";
-    art.draggable = false;
-    icon.append(art);
-  } else {
-    icon.textContent = item.name.charAt(0).toUpperCase();
+function setStatus(message, kind = "info") {
+  state.status = { message, kind };
+  if (statusTimer !== null) {
+    window.clearTimeout(statusTimer);
+    statusTimer = null;
   }
-
-  const heading = document.createElement("div");
-  const name = document.createElement("h2");
-  name.className = "name";
-  name.textContent = item.name;
-
-  const tags = document.createElement("div");
-  tags.className = "card-tags";
-
-  const category = document.createElement("span");
-  category.className = "category";
-  category.textContent = item.category;
-  tags.append(category);
-
-  const effectLabel = EFFECT_LABELS[item.effect] || "";
-  if (effectLabel) {
-    const badge = document.createElement("span");
-    badge.className = "effect-badge";
-    badge.textContent = effectLabel;
-    tags.append(badge);
+  if (kind !== "info") {
+    statusTimer = window.setTimeout(() => {
+      state.status = { message: "", kind: "info" };
+      statusTimer = null;
+      renderDetail();
+    }, 4200);
   }
-
-  heading.append(name, tags);
-
-  top.append(icon, heading);
-
-  const description = document.createElement("p");
-  description.className = "description";
-  description.textContent = item.description || "Sem descricao.";
-
-  const owned = document.createElement("div");
-  owned.className = "owned";
-  owned.textContent = item.stackable
-    ? `No inventario: ${item.owned} / ${item.maxOwned}`
-    : item.owned > 0
-      ? item.effect === "wand" || item.effect === "broom"
-        ? "Ja adquirido e ativo"
-        : "No inventario: 1 (item unico)"
-      : item.effect === "wand"
-        ? "Ainda nao usa esta varinha"
-        : item.effect === "broom"
-          ? "Melhoria ainda nao adquirida"
-          : "Ainda nao possui";
-
-  const requirement = document.createElement("div");
-  requirement.className = "requirement";
-  if (item.locked && item.lockReason) {
-    requirement.classList.add("is-locked");
-    requirement.textContent = item.lockReason;
-  } else if (item.requiresName) {
-    requirement.textContent = `Requer: ${item.requiresName}`;
-  } else {
-    requirement.hidden = true;
-  }
-
-  const bottom = document.createElement("div");
-  bottom.className = "card-bottom";
-
-  const price = document.createElement("div");
-  price.className = "price";
-  price.textContent = String(item.price);
-  const unit = document.createElement("small");
-  unit.textContent = "galeoes";
-  price.append(unit);
-
-  bottom.append(price, createBuyButton(item));
-  card.append(top, description, owned, requirement, bottom);
-
-  return card;
+  renderDetail();
 }
 
-function renderGrid() {
-  const visible =
-    state.category === "Todos"
-      ? state.data.items
-      : state.data.items.filter((item) => item.category === state.category);
-
-  if (visible.length === 0) {
-    const empty = document.createElement("p");
-    empty.className = "empty";
-    empty.textContent = "Nenhum item nesta categoria.";
-    gridEl.replaceChildren(empty);
-    return;
-  }
-
-  gridEl.replaceChildren(...visible.map(createCard));
-}
-
-/**
- * @param {ShopItem} item
- */
+/** @param {ShopItem} item */
 function buy(item) {
   if (state.pending.has(item.id)) return;
-
+  const quantity = item.stackable ? state.quantity : 1;
   state.pending.add(item.id);
-  renderGrid();
-  setStatus(`Comprando ${item.name}...`, "info");
+  state.lastBuy = { id: item.id, name: item.name, quantity };
+  setStatus(`Comprando ${quantity > 1 ? `${quantity}x ` : ""}${item.name}...`, "info");
 
   callEvent(
     "hcrp-economy:buy",
     JSON.stringify({
       itemId: item.id,
-      quantity: 1,
+      quantity,
       vendorId: state.data.vendorId || "",
     })
   );
 }
+
+// ---------------------------------------------------------------------------
+// Dados do servidor
+// ---------------------------------------------------------------------------
 
 /**
  * @param {unknown} raw
@@ -346,6 +510,7 @@ function parseShopData(raw) {
       maxOwned: typeof item.maxOwned === "number" ? item.maxOwned : item.stackable === false ? 1 : 99,
       effect: typeof item.effect === "string" ? item.effect : "none",
       effectText: typeof item.effectText === "string" ? item.effectText : "",
+      nativeIcon: typeof item.nativeIcon === "string" ? item.nativeIcon.toLowerCase().replace(/[^a-z0-9]/g, "") : "",
       requires: typeof item.requires === "string" ? item.requires : "",
       requiresName: typeof item.requiresName === "string" ? item.requiresName : "",
       locked: Boolean(item.locked),
@@ -375,33 +540,64 @@ window.addEventListener("hcrp-economy:data", (event) => {
   const data = parseShopData(payload);
   if (!data) return;
 
+  const wasPending = state.pending.size > 0;
+  const lastBuy = state.lastBuy;
+  const sameShop = state.data.shop === data.shop && state.data.vendorId === data.vendorId;
   state.data = data;
   state.pending.clear();
 
+  if (!sameShop) {
+    state.category = "Todos";
+    state.search = "";
+    searchEl.value = "";
+    state.selectedId = "";
+    state.quantity = 1;
+    state.status = { message: "", kind: "info" };
+  }
   if (state.category !== "Todos" && !data.categories.includes(state.category)) {
     state.category = "Todos";
   }
 
-  renderHeader();
-  renderBalance();
-  renderTabs();
-  renderGrid();
-  setStatus(`Saldo: ${data.balance} galeao(oes).`, "info");
-
-  if (data.items.length === 0) {
-    setStatus("A loja esta vazia no momento.", "error");
+  renderAll();
+  if (wasPending && lastBuy) {
+    state.quantity = 1;
+    setStatus(`Comprou ${lastBuy.quantity > 1 ? `${lastBuy.quantity}x ` : ""}${lastBuy.name}.`, "success");
+    state.lastBuy = null;
   }
 });
 
 window.addEventListener("hcrp-economy:error", (event) => {
   const payload = /** @type {CustomEvent} */ (event).detail;
   const message =
-    payload && typeof payload.message === "string" ? payload.message : "Nao foi possivel concluir a compra.";
-
+    payload && typeof payload.message === "string" ? payload.message : "Não foi possível concluir a compra.";
   state.pending.clear();
+  state.lastBuy = null;
   renderGrid();
   setStatus(message, "error");
 });
+
+// ---------------------------------------------------------------------------
+// Controles
+// ---------------------------------------------------------------------------
+
+searchEl.addEventListener("input", () => {
+  state.search = searchEl.value;
+  renderGrid();
+  renderDetail();
+});
+
+for (const button of sortButtons) {
+  button.addEventListener("click", () => {
+    const key = button.dataset.sort === "price" ? "price" : "name";
+    if (state.sort === key) state.sortDesc = !state.sortDesc;
+    else {
+      state.sort = key;
+      state.sortDesc = false;
+    }
+    renderSort();
+    renderGrid();
+  });
+}
 
 closeButton.addEventListener("click", () => {
   callEvent("hcrp-economy:close", null);

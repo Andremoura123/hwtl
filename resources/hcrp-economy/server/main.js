@@ -58,12 +58,16 @@ const core = Imports.get("hcrp-core").store;
  * @property {string[]} shops
  * @property {boolean} stackable
  * @property {boolean} consumable
- * @property {"heal"|"message"|"none"|"potion"|"wand"|"broom"} effect
+ * @property {"heal"|"message"|"none"|"potion"|"wand"|"broom"|"mount"|"native"} effect
  * @property {string} effectText
  * @property {string} potionEffect
  * @property {number} potionSeconds
  * @property {string} wandStyle
  * @property {number} broomTier
+ * @property {"broom"|"flying"|""} mountKind Item de montaria: vassoura ou montaria voadora
+ * @property {string} mountId Id nativo da montaria voadora (ex.: HippogriffMount)
+ * @property {string} nativeIcon Icone do jogo (arquivo em hcrp-escmenu/ui/icons/native, sem .png)
+ * @property {string} nativeItemId Item do jogo entregue na compra (effect "native")
  * @property {string} requires
  * @property {number} maxOwned
  * @property {number} weight
@@ -334,9 +338,16 @@ function loadCatalog() {
         entry.effect === "message" ||
         entry.effect === "potion" ||
         entry.effect === "wand" ||
-        entry.effect === "broom"
+        entry.effect === "broom" ||
+        entry.effect === "mount" ||
+        entry.effect === "native"
           ? entry.effect
           : "none";
+      // effect "native": a compra entrega um item do proprio jogo (ex.: a vassoura BroomAeromancer).
+      const nativeItemId = /^[A-Za-z0-9_]{1,64}$/.test(String(entry.nativeItemId || "")) ? String(entry.nativeItemId) : "";
+      if (effect === "native" && !nativeItemId) {
+        console.warn(`[${RESOURCE_NAME}] item ${id}: nativeItemId invalido; compra sera recusada.`);
+      }
 
       const shops = Array.isArray(entry.shops)
         ? Array.from(
@@ -365,7 +376,12 @@ function loadCatalog() {
         console.warn(`[${RESOURCE_NAME}] item ${id}: broomTier invalido; compra sera recusada.`);
       }
 
-      const stackable = entry.stackable !== false && effect !== "wand" && effect !== "broom";
+      const stackable =
+        entry.stackable !== false && effect !== "wand" && effect !== "broom" && effect !== "mount" && effect !== "native";
+      const mountKind = effect === "mount" && (entry.mountKind === "flying" || entry.mountKind === "broom") ? entry.mountKind : "";
+      if (effect === "mount" && !mountKind) {
+        console.warn(`[${RESOURCE_NAME}] item ${id}: mountKind invalido; o item nao podera ser usado.`);
+      }
       nextItems.push({
         id,
         name,
@@ -381,6 +397,11 @@ function loadCatalog() {
         potionSeconds: clampInt(entry.potionSeconds, 1, 3600, 30),
         wandStyle,
         broomTier,
+        mountKind,
+        mountId: cleanText(entry.mountId),
+        // Icone nativo: hcrp-escmenu/ui/icons/native/<nativeIcon>.png
+        nativeIcon: cleanText(entry.nativeIcon).toLowerCase().replace(/[^a-z0-9]/g, ""),
+        nativeItemId,
         requires,
         maxOwned: stackable ? MAX_STACK : 1,
         weight: Math.max(0, Math.min(1000, Number(entry.weight) || 0)),
@@ -947,11 +968,31 @@ function resolveWandStyle(player, item) {
 }
 
 /**
+ * Quantas unidades de um item do jogo o jogador tem no inventario nativo.
+ * @param {Player} player
+ * @param {string} nativeItemId
+ * @returns {number}
+ */
+function nativeOwnedCount(player, nativeItemId) {
+  if (!nativeItemId) return 0;
+  try {
+    return player.inventory
+      .list()
+      .filter((row) => row && row.itemId === nativeItemId)
+      .reduce((sum, row) => sum + (Number(row.count) || 0), 0);
+  } catch {
+    return 0;
+  }
+}
+
+/**
  * @param {Player} player
  * @param {CatalogItem} item
  * @returns {number}
  */
 function displayOwned(player, item) {
+  if (item.effect === "native") return nativeOwnedCount(player, item.nativeItemId) > 0 ? 1 : 0;
+
   if (item.effect === "wand") {
     const style = resolveWandStyle(player, item);
     if (!style) return 0;
@@ -976,6 +1017,8 @@ function displayOwned(player, item) {
  * @returns {string}
  */
 function purchaseLockReason(player, item) {
+  if (item.effect === "native" && !item.nativeItemId) return "Item indisponivel";
+
   if (item.effect === "wand") {
     const style = resolveWandStyle(player, item);
     if (!style) return "Aguarde o carregamento da varinha";
@@ -1039,6 +1082,7 @@ function shopPayload(player, context = null) {
         consumable: item.consumable,
         effect: item.effect,
         effectText: item.effectText,
+        nativeIcon: item.nativeIcon,
         owned: displayOwned(player, item),
         maxOwned: item.maxOwned,
         requires: item.requires,
@@ -1202,6 +1246,13 @@ function buyItem(player, item, quantity, context = null) {
     return { ok: false, message: "Este item nao pertence a loja deste vendedor.", balance: balanceOf(player) };
   }
 
+  if (item.effect === "native") {
+    if (quantity !== 1) {
+      return { ok: false, message: `${item.name} e vendido uma unidade por vez.`, balance: balanceOf(player) };
+    }
+    return buyNativeItem(player, item);
+  }
+
   if (item.effect === "wand" || item.effect === "broom") {
     if (quantity !== 1) {
       return { ok: false, message: `${item.name} e vendido uma unidade por vez.`, balance: balanceOf(player) };
@@ -1356,6 +1407,89 @@ function buyItem(player, item, quantity, context = null) {
 }
 
 /**
+ * Compra de item do jogo (effect "native"): cobra, entrega no inventario nativo
+ * e devolve os galeoes se o jogo recusar. Item unico por jogador.
+ * @param {Player} player
+ * @param {CatalogItem} item
+ * @returns {{ ok: boolean, message: string, balance: number, deferred?: boolean }}
+ */
+function buyNativeItem(player, item) {
+  if (!item.nativeItemId) {
+    return { ok: false, message: `${item.name} esta indisponivel no momento.`, balance: balanceOf(player) };
+  }
+  if (nativeOwnedCount(player, item.nativeItemId) > 0) {
+    return { ok: false, message: `Voce ja possui ${item.name}.`, balance: balanceOf(player) };
+  }
+
+  const total = item.price;
+  if (!core.spendGalleons(player, total)) {
+    return {
+      ok: false,
+      message: `Saldo insuficiente. ${item.name} custa ${total} galeao(oes); voce tem ${balanceOf(player)}.`,
+      balance: balanceOf(player),
+    };
+  }
+
+  let settled = false;
+  /** @param {string} failure */
+  const finish = (failure) => {
+    if (settled || !player.connected) return;
+    settled = true;
+    if (failure) {
+      core.addGalleons(player, total);
+      console.warn(`[${RESOURCE_NAME}] Falha ao entregar ${item.nativeItemId} a ${player.nickname}: ${failure}`);
+      sendShopError(player, `Nao foi possivel entregar ${item.name}. Seus galeoes foram devolvidos.`);
+    } else {
+      Chat.sendToPlayer(player, `${item.name} foi para o seu inventario. ${item.effectText}`.trim(), {
+        author: "Gringotes",
+        color: COLOR_GOLD,
+      });
+    }
+    sendShopUpdate(player);
+  };
+
+  try {
+    player.inventory.give(item.nativeItemId, 1, { identified: true }, (err) => {
+      finish(err ? err.message || "o jogo recusou o item" : "");
+    });
+  } catch (error) {
+    finish(error && error.message ? error.message : "erro ao entregar o item");
+  }
+
+  return {
+    ok: true,
+    message: `Compra concluida: ${item.name} por ${total} galeao(oes).`,
+    balance: balanceOf(player),
+    deferred: true,
+  };
+}
+
+/** Ultimo uso de vassoura/montaria por jogador, contra spam. @type {Map<number, number>} */
+const lastMountUse = new Map();
+const MOUNT_USE_COOLDOWN_MS = 1500;
+
+/**
+ * Usa um item de montaria (vassoura ou montaria voadora). O jogo nativo roda no
+ * cliente, entao o servidor so valida e pede (hcrp-commands:mount).
+ * @param {Player} player
+ * @param {CatalogItem} item
+ * @returns {{ ok: boolean, message: string }}
+ */
+function useMountItem(player, item) {
+  if (!item.mountKind) return { ok: false, message: `${item.name} nao tem uma montaria valida configurada.` };
+  if (player.isDead()) return { ok: false, message: "Voce nao pode fazer isso agora." };
+
+  const now = Date.now();
+  if (now - (lastMountUse.get(player.id) || 0) < MOUNT_USE_COOLDOWN_MS) {
+    return { ok: false, message: "Espere um instante antes de usar de novo." };
+  }
+  lastMountUse.set(player.id, now);
+
+  player.emit("hcrp-commands:mount", JSON.stringify({ kind: item.mountKind, mountId: item.mountId, name: item.name }));
+  return { ok: true, message: `Voce usou ${item.name}.` };
+}
+
+/**
  * @param {Player} player
  * @param {CatalogItem} item
  * @returns {{ ok: boolean, message: string }}
@@ -1365,6 +1499,9 @@ function useItem(player, item) {
   if (owned <= 0) {
     return { ok: false, message: `Voce nao tem ${item.name}.` };
   }
+
+  // Vassoura e montarias: nao se gastam; o cliente monta/desmonta.
+  if (item.effect === "mount") return useMountItem(player, item);
 
   if (!item.consumable) {
     return { ok: false, message: `${item.name} e um item de colecao e nao pode ser usado.` };
@@ -1942,7 +2079,7 @@ Events.on("chatCommand", (player, message, command, args) => {
     return;
   }
 
-  reply(player, "Comando desconhecido: " + cmd + ". Use /ajuda ou /? para ver os comandos disponiveis.", COLOR_ERROR);
+  // Comandos de outros resources: quem responde "desconhecido" e o hcrp-commands.
 });
 
 /**
@@ -2094,60 +2231,6 @@ Events.on("resourceStop", (resourceName) => {
   destroyAllVendors();
   openShops.clear();
   warnedVendorIds.clear();
-});
-
-Events.on("chatCommand", (player, message, command, args) => {
-  const cmd = normalize(command);
-
-  if (cmd === "carteira") {
-    commandWallet(player);
-    return;
-  }
-
-  if (cmd === "pagar") {
-    commandPay(player, args);
-    return;
-  }
-
-  if (cmd === "loja") {
-    commandShop(player);
-    return;
-  }
-
-  if (cmd === "comprar") {
-    commandBuy(player, args);
-    return;
-  }
-
-  if (cmd === "inventario") {
-    commandInventory(player);
-    return;
-  }
-
-  if (cmd === "usar") {
-    commandUse(player, args);
-    return;
-  }
-
-  if (cmd === "dar") {
-    commandGive(player, args);
-    return;
-  }
-
-  if (cmd === "pos" || cmd === "local" || cmd === "coordenadas") {
-    commandCapturePosition(player, args);
-    return;
-  }
-
-  if (cmd === "vendedor" || cmd === "vendedores") {
-    commandVendor(player, args);
-    return;
-  }
-
-  if (cmd === "criatura" || cmd === "criaturas") {
-    commandCreature(player, args);
-    return;
-  }
 });
 
 // Interacao com um vendedor fisico, enviada pelo cliente.

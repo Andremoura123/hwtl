@@ -3,38 +3,44 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Chapeu Seletor - Hogwarts RP</title>
+    <title>Chapéu Seletor - Hogwarts RP</title>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <main class="app">
-      <section class="panel" aria-labelledby="title">
-        <header class="header">
-          <p class="eyebrow">Cerimonia de Selecao</p>
-          <h1 id="title">O Chapeu Seletor</h1>
-          <p class="lede">Quatro casas. Uma escolha. O castelo esta ouvindo.</p>
-        </header>
+    <!-- Faixas de cinema: o mundo (camera no Chapeu) aparece no meio. -->
+    <div class="letterbox letterbox-top" aria-hidden="true"></div>
+    <div class="letterbox letterbox-bottom" aria-hidden="true"></div>
 
-        <div id="cards" class="cards" role="list" aria-label="Casas de Hogwarts"></div>
+    <header class="ceremony-head">
+      <p class="eyebrow">Cerimônia de Seleção</p>
+      <ol id="progress" class="progress" aria-label="Perguntas do Chapéu"></ol>
+    </header>
 
-        <footer class="footer">
-          <p id="hint" class="hint">
-            Escolha a casa que guiara sua jornada. A decisao e definitiva.
-          </p>
+    <button id="leave" class="btn btn-ghost leave" type="button">Levantar-se</button>
 
-          <div id="confirm" class="confirm" hidden>
-            <p id="confirm-text" class="confirm-text"></p>
-            <div class="actions">
-              <button id="back" class="btn btn-ghost" type="button">Voltar</button>
-              <button id="seal" class="btn btn-gold" type="button">Confirmar destino</button>
-            </div>
-          </div>
+    <!-- Legenda do Chapeu -->
+    <section id="dialogue" class="dialogue" aria-live="polite" hidden>
+      <p class="speaker">Chapéu Seletor</p>
+      <p id="speech" class="speech"></p>
+      <ol id="options" class="options" hidden></ol>
+      <p id="hint" class="hint" hidden>Escolha uma resposta (clique ou teclas 1 a 4).</p>
+    </section>
 
-          <p id="error" class="error" role="alert" hidden></p>
-        </footer>
-      </section>
-    </main>
+    <!-- Resultado: brasao da casa -->
+    <section id="reveal" class="reveal" hidden>
+      <div class="reveal-rays" aria-hidden="true"></div>
+      <div id="sparks" class="sparks" aria-hidden="true"></div>
+      <div class="reveal-body">
+        <div id="revealCrest" class="reveal-crest"></div>
+        <p class="eyebrow">O Chapéu Seletor decidiu</p>
+        <h1 id="revealName" class="reveal-name"></h1>
+        <p id="revealTraits" class="reveal-traits"></p>
+        <p id="revealMeta" class="house-meta reveal-meta"></p>
+        <button id="continue" class="btn btn-gold reveal-continue" type="button" hidden>Continuar</button>
+      </div>
+    </section>
 
+    <script src="voice/config.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

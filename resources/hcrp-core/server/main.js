@@ -25,6 +25,8 @@ const DATA_FILE = path.join(DATA_DIR, "players.json");
 // Lista de admins vive em data/ (nunca em resources/) para sobreviver a
 // reinicios e a atualizacoes que substituem a pasta resources.
 const ADMINS_FILE = path.join(DATA_DIR, "admins.json");
+// Cargos da Academia (Diretor, Vice-Diretor, Professor) e o historico de alteracoes.
+const STAFF_FILE = path.join(DATA_DIR, "staff.json");
 const SAVE_DELAY_MS = 2500;
 /** De quanto em quanto tempo a posicao dos jogadores e lida para a "Ultima localizacao". */
 const POSITION_SNAPSHOT_MS = 10000;
@@ -75,7 +77,7 @@ const POSITION_TRACK_DELAY_MS = 3000;
  * @property {number} chatRateLimitMs
  * @property {RpDateConfig} rpDate
  * @property {NeedsConfig} needs
- * @property {string[]} professores accountIds com cargo de professor (ate existir o sistema de cargos)
+ * @property {string[]} professores Legado: accountIds de professor. So e lido uma vez, para migrar ao staff.json.
  */
 
 /**
@@ -91,6 +93,8 @@ const POSITION_TRACK_DELAY_MS = 3000;
  * @property {number} lastSeen
  * @property {{ x: number, y: number, z: number, yaw: number }|null} lastPosition
  * @property {number} matricula Numero de matricula na Academia (1, 2, 3... por ordem de cadastro)
+ * @property {Array<Record<string, unknown>>} nativeInventory Linhas do inventario nativo (o runtime nao guarda entre conexoes)
+ * @property {{ created: boolean, firstName: string, lastName: string, look: any, bloodline: string|null, revealed: boolean, level: number, knowledge: number, talentPoints: number, trait: string|null }} character
  */
 
 /** @type {CoreConfig} */
@@ -129,6 +133,41 @@ let autosaveInterval = null;
 let positionInterval = null;
 
 const HOUSE_IDS = ["Gryffindor", "Hufflepuff", "Ravenclaw", "Slytherin"];
+
+const HOUSE_LABELS = {
+  Gryffindor: "Grifinória",
+  Hufflepuff: "Lufa-Lufa",
+  Ravenclaw: "Corvinal",
+  Slytherin: "Sonserina",
+};
+
+/** Linhagens sorteadas na criacao do personagem (peso = chance relativa). */
+const BLOODLINES = [
+  { id: "pure", label: "Sangue-puro", weight: 30 },
+  { id: "half", label: "Mestiço", weight: 50 },
+  { id: "muggle", label: "Nascido-trouxa", weight: 20 },
+];
+
+/**
+ * Talentos sorteados junto com a linhagem na "revelacao". Sao talentos de RP
+ * (a regra vale no roleplay, nao ha efeito no jogo). Edite a vontade.
+ */
+const TALENTS = [
+  { id: "nonverbal", label: "Não-verbal", weight: 8, description: "Consegue lançar feitiços sem pronunciar o encantamento." },
+  { id: "duelist", label: "Duelista nato", weight: 14, description: "Reflexos e instinto afiados em duelos." },
+  { id: "herbologist", label: "Dedo verde", weight: 18, description: "Plantas e criaturas mágicas respondem bem a você." },
+  { id: "steady", label: "Mãos firmes", weight: 18, description: "Precisão natural em poções e trabalhos delicados." },
+  { id: "flyer", label: "Voo natural", weight: 18, description: "Domina vassouras com facilidade desde a primeira vez." },
+  { id: "closedmind", label: "Mente fechada", weight: 12, description: "Resistência natural a persuasão e leitura de mente." },
+  { id: "memory", label: "Memória eidética", weight: 12, description: "Não esquece o que lê nem o que ouve." },
+];
+
+/** Local onde todo personagem novo nasce (id em config.spawnLocations). */
+const NEW_CHARACTER_SPAWN_ID = "expresso";
+/** Espera maxima pelo look salvo (playerAppearanceChanged) apos o jogador criar. */
+const LOOK_WAIT_MS = 3000;
+/** Espera apos o jogador chegar ao spawn antes de mostrar a revelacao. */
+const REVEAL_POPUP_DELAY_MS = 2500;
 
 /**
  * Chave de perfil fixada na conexao. O accountId pode ficar vazio durante
@@ -195,14 +234,341 @@ function isAdmin(player) {
   return Boolean(player.accountId) && adminList.includes(player.accountId);
 }
 
+// ---------------------------------------------------------------------------
+// Cargos da Academia (referencia central de autorizacao)
+// ---------------------------------------------------------------------------
+// Hierarquia: diretor > vice > professor. So existe 1 Diretor e 1 Vice; os
+// professores podem ser varios. O cargo e guardado pelo accountId (prova de
+// identidade do handshake) em data/hogwarts-rp/staff.json e e lido sob demanda,
+// entao vale assim que o jogador entra e muda na hora quando alguem o altera.
+// Cargo NAO da poderes de admin do servidor. Admins (admins.json) tem acesso
+// total a Academia e podem gerenciar qualquer cargo.
+
+/** @typedef {"diretor"|"vice"|"professor"} StaffRole */
+
+/** @type {StaffRole[]} */
+const STAFF_ROLES = ["diretor", "vice", "professor"];
+const ROLE_RANK = { professor: 1, vice: 2, diretor: 3 };
+const ROLE_LABELS = { diretor: "Diretor(a)", vice: "Vice-Diretor(a)", professor: "Professor(a)" };
+/** Quantas pessoas cabem em cada cargo (professor sem limite). */
+const ROLE_LIMITS = { diretor: 1, vice: 1, professor: Infinity };
+const MAX_STAFF_LOG = 300;
+
 /**
- * Cargo de professor. Por enquanto vem da lista "professores" do config.json;
- * quando o sistema de cargos existir, so esta funcao precisa mudar.
+ * @typedef {{ role: StaffRole, nickname: string, since: number, by: string, byName: string }} StaffMember
+ * @typedef {{ at: number, actorId: string, actorName: string, targetId: string, targetName: string, from: StaffRole|null, to: StaffRole|null }} StaffLogEntry
+ */
+
+/** @type {{ members: Record<string, StaffMember>, log: StaffLogEntry[] }} */
+let staff = { members: {}, log: [] };
+
+/** @param {unknown} value @returns {value is StaffRole} */
+function isStaffRole(value) {
+  return typeof value === "string" && STAFF_ROLES.includes(/** @type {StaffRole} */ (value));
+}
+
+/** @param {StaffRole|null} role */
+function roleLabel(role) {
+  return role ? ROLE_LABELS[role] : "Sem cargo";
+}
+
+/**
+ * @param {string} accountId
+ * @returns {StaffRole|null}
+ */
+function getRoleById(accountId) {
+  if (!accountId) return null;
+  const member = staff.members[accountId];
+  return member && isStaffRole(member.role) ? member.role : null;
+}
+
+/**
+ * Cargo do jogador na Academia (null = aluno).
+ * @param {Player} player
+ * @returns {StaffRole|null}
+ */
+function getRole(player) {
+  return getRoleById(player.accountId || "");
+}
+
+/**
+ * O jogador tem pelo menos este cargo? Admins do servidor sempre passam.
+ * E a funcao que todos os resources usam para liberar funcoes da Academia.
+ * @param {Player} player
+ * @param {StaffRole} minRole
+ * @returns {boolean}
+ */
+function hasAcademyRole(player, minRole) {
+  if (isAdmin(player)) return true;
+  const role = getRole(player);
+  return Boolean(role) && ROLE_RANK[/** @type {StaffRole} */ (role)] >= ROLE_RANK[minRole];
+}
+
+/**
+ * Qualquer cargo da Academia (ou admin). Mantido com o nome antigo para os
+ * resources que ja chamavam store.isProfessor.
  * @param {Player} player
  * @returns {boolean}
  */
 function isProfessor(player) {
-  return Boolean(player.accountId) && config.professores.includes(player.accountId);
+  return hasAcademyRole(player, "professor");
+}
+
+/**
+ * Pode abrir o Gerenciamento de Cargos: admin, Diretor ou Vice-Diretor.
+ * @param {Player} player
+ */
+function canManageStaff(player) {
+  return hasAcademyRole(player, "vice");
+}
+
+/**
+ * Cargos que o jogador pode atribuir no painel (para montar a interface;
+ * a validacao de verdade e feita em setRole).
+ * @param {Player} player
+ * @returns {StaffRole[]}
+ */
+function assignableRoles(player) {
+  if (isAdmin(player)) return STAFF_ROLES.slice();
+  const role = getRole(player);
+  if (role === "diretor") return ["vice", "professor"];
+  if (role === "vice") return ["professor"];
+  return [];
+}
+
+/** Nome de exibicao de uma conta: nome do personagem, senao o nickname. @param {string} accountId */
+function displayNameById(accountId) {
+  const profile = data.players[accountId];
+  if (profile) {
+    const character = /** @type {any} */ (profile.character || {});
+    const full = `${character.firstName || ""} ${character.lastName || ""}`.trim();
+    if (full) return full;
+    if (profile.nickname) return String(profile.nickname);
+  }
+  const member = staff.members[accountId];
+  return member && member.nickname ? member.nickname : accountId;
+}
+
+/**
+ * Quem ocupa um cargo de vaga unica, ignorando uma conta.
+ * @param {StaffRole} role
+ * @param {string} exceptId
+ * @returns {string|null}
+ */
+function roleHolder(role, exceptId) {
+  for (const [accountId, member] of Object.entries(staff.members)) {
+    if (accountId !== exceptId && member.role === role) return accountId;
+  }
+  return null;
+}
+
+/**
+ * Regras da hierarquia. actor null = console do servidor (sem restricao).
+ * @param {Player|null} actor
+ * @param {string} targetId
+ * @param {StaffRole|null} newRole
+ * @returns {{ ok: true } | { ok: false, message: string }}
+ */
+function checkRoleChange(actor, targetId, newRole) {
+  const current = getRoleById(targetId);
+  const fullAccess = actor === null || isAdmin(actor);
+
+  if (!fullAccess) {
+    const actorRole = getRole(/** @type {Player} */ (actor));
+    if (actorRole !== "diretor" && actorRole !== "vice") {
+      return { ok: false, message: "Seu cargo não permite gerenciar a equipe da Academia." };
+    }
+    if ((/** @type {Player} */ (actor)).accountId === targetId) {
+      return { ok: false, message: "Você não pode alterar o seu próprio cargo." };
+    }
+    if (actorRole === "diretor" && (current === "diretor" || newRole === "diretor")) {
+      return { ok: false, message: "O cargo de Diretor só pode ser nomeado ou removido por um admin do servidor." };
+    }
+    if (actorRole === "vice") {
+      if (current && current !== "professor") {
+        return { ok: false, message: "O Vice-Diretor só pode gerenciar professores." };
+      }
+      if (newRole && newRole !== "professor") {
+        return { ok: false, message: "O Vice-Diretor só pode atribuir o cargo de Professor." };
+      }
+    }
+  }
+
+  if (newRole === current) {
+    return { ok: false, message: newRole ? `Este jogador já é ${roleLabel(newRole)}.` : "Este jogador não faz parte da equipe." };
+  }
+  if (newRole && ROLE_LIMITS[newRole] === 1) {
+    const holder = roleHolder(newRole, targetId);
+    if (holder) {
+      return {
+        ok: false,
+        message: `Já existe um(a) ${roleLabel(newRole)}: ${displayNameById(holder)}. Rebaixe ou remova antes de nomear outro.`,
+      };
+    }
+  }
+  return { ok: true };
+}
+
+/**
+ * Atribui, troca ou remove (newRole null) o cargo de uma conta. Valida a
+ * hierarquia, grava em staff.json com o registro de quem alterou e quando,
+ * e avisa os outros resources (evento hcrp-core:staffChanged).
+ * @param {Player|null} actor null = console do servidor
+ * @param {string} targetId accountId do jogador
+ * @param {StaffRole|null} newRole
+ * @returns {{ ok: boolean, message: string }}
+ */
+function setRole(actor, targetId, newRole) {
+  const accountId = typeof targetId === "string" ? targetId.trim() : "";
+  if (!accountId || accountId.startsWith("session:")) return { ok: false, message: "Jogador inválido." };
+  if (newRole !== null && !isStaffRole(newRole)) return { ok: false, message: "Cargo inválido." };
+  if (actor !== null && !data.players[accountId] && !staff.members[accountId]) {
+    return { ok: false, message: "Jogador não encontrado no servidor." };
+  }
+
+  const check = checkRoleChange(actor, accountId, newRole);
+  if (check.ok === false) return { ok: false, message: check.message };
+
+  const from = getRoleById(accountId);
+  const targetName = displayNameById(accountId);
+  const actorId = actor ? actor.accountId || "" : "console";
+  const actorName = actor ? displayNameById(actor.accountId || "") || actor.nickname : "Console do servidor";
+
+  if (newRole) {
+    const previous = staff.members[accountId];
+    staff.members[accountId] = {
+      role: newRole,
+      nickname: (data.players[accountId] && data.players[accountId].nickname) || (previous && previous.nickname) || "",
+      since: Date.now(),
+      by: actorId,
+      byName: actorName,
+    };
+  } else {
+    delete staff.members[accountId];
+  }
+  staff.log.push({ at: Date.now(), actorId, actorName, targetId: accountId, targetName, from, to: newRole });
+  if (staff.log.length > MAX_STAFF_LOG) staff.log = staff.log.slice(-MAX_STAFF_LOG);
+  if (!saveStaff()) return { ok: false, message: "Não foi possível salvar o cargo. Tente novamente." };
+
+  const verb = !newRole ? "removido(a) da equipe" : !from ? `nomeado(a) ${roleLabel(newRole)}` : `agora é ${roleLabel(newRole)}`;
+  console.log(`[${RESOURCE_NAME}] cargo: ${targetName} (${accountId}) ${roleLabel(from)} -> ${roleLabel(newRole)} por ${actorName}.`);
+
+  const target = PlayerManager.getAll().find((other) => other.accountId === accountId);
+  if (target) {
+    Chat.sendToPlayer(
+      target,
+      newRole
+        ? `Seu cargo na Academia agora é ${roleLabel(newRole)} (alterado por ${actorName}).`
+        : `Você não faz mais parte da equipe da Academia (alterado por ${actorName}).`,
+      { author: "Academia de Hogwarts", color: 0xc8a96aff }
+    );
+  }
+  Events.emit("hcrp-core:staffChanged", accountId, newRole, from);
+  return { ok: true, message: `${targetName} ${verb}.` };
+}
+
+/**
+ * Equipe da Academia para o painel.
+ * @returns {Array<{ accountId: string, name: string, nickname: string, matricula: number, house: string|null, role: StaffRole, since: number, byName: string, online: boolean }>}
+ */
+function listStaff() {
+  const online = new Set(PlayerManager.getAll().map((player) => player.accountId || ""));
+  return Object.entries(staff.members)
+    .filter(([, member]) => isStaffRole(member.role))
+    .map(([accountId, member]) => {
+      const profile = data.players[accountId];
+      return {
+        accountId,
+        name: displayNameById(accountId),
+        nickname: (profile && profile.nickname) || member.nickname || "",
+        matricula: profile ? Number(profile.matricula) || 0 : 0,
+        house: profile ? profile.house : null,
+        role: member.role,
+        since: Number(member.since) || 0,
+        byName: String(member.byName || ""),
+        online: online.has(accountId),
+      };
+    })
+    .sort((a, b) => ROLE_RANK[b.role] - ROLE_RANK[a.role] || a.name.localeCompare(b.name, "pt-BR"));
+}
+
+/**
+ * Ultimas alteracoes de cargo (mais recente primeiro).
+ * @param {number} [limit]
+ */
+function staffLog(limit = 40) {
+  return staff.log.slice(-Math.max(1, limit)).reverse();
+}
+
+function loadStaff() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    if (fs.existsSync(STAFF_FILE)) {
+      const raw = JSON.parse(fs.readFileSync(STAFF_FILE, "utf8")) || {};
+      /** @type {Record<string, StaffMember>} */
+      const members = {};
+      const counts = { diretor: 0, vice: 0, professor: 0 };
+      for (const [accountId, member] of Object.entries(raw.members && typeof raw.members === "object" ? raw.members : {})) {
+        if (!accountId || !member || !isStaffRole(member.role)) continue;
+        // Arquivo editado a mao com dois Diretores/Vices: o excedente vira Professor.
+        let role = /** @type {StaffRole} */ (member.role);
+        if (counts[role] >= ROLE_LIMITS[role]) role = "professor";
+        counts[role] += 1;
+        members[accountId] = {
+          role,
+          nickname: String(member.nickname || ""),
+          since: Number(member.since) || 0,
+          by: String(member.by || ""),
+          byName: String(member.byName || ""),
+        };
+      }
+      const log = (Array.isArray(raw.log) ? raw.log : [])
+        .filter((entry) => entry && typeof entry.targetId === "string")
+        .slice(-MAX_STAFF_LOG)
+        .map((entry) => ({
+          at: Number(entry.at) || 0,
+          actorId: String(entry.actorId || ""),
+          actorName: String(entry.actorName || ""),
+          targetId: String(entry.targetId),
+          targetName: String(entry.targetName || ""),
+          from: isStaffRole(entry.from) ? entry.from : null,
+          to: isStaffRole(entry.to) ? entry.to : null,
+        }));
+      staff = { members, log };
+      console.log(`[${RESOURCE_NAME}] ${Object.keys(members).length} membro(s) da equipe carregado(s) de staff.json.`);
+      return;
+    }
+
+    // Primeira execucao: a lista provisoria "professores" do config.json vira Professor.
+    staff = { members: {}, log: [] };
+    for (const accountId of config.professores) {
+      staff.members[accountId] = { role: "professor", nickname: "", since: Date.now(), by: "config.json", byName: "Migração (config.json)" };
+      staff.log.push({ at: Date.now(), actorId: "config.json", actorName: "Migração (config.json)", targetId: accountId, targetName: accountId, from: null, to: "professor" });
+    }
+    saveStaff();
+    console.log(`[${RESOURCE_NAME}] staff.json criado (${config.professores.length} professor(es) migrado(s) do config.json).`);
+  } catch (error) {
+    console.error(`[${RESOURCE_NAME}] Falha ao ler staff.json; a equipe fica vazia ate corrigir o arquivo.`, error);
+    staff = { members: {}, log: [] };
+  }
+}
+
+function saveStaff() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tempFile = `${STAFF_FILE}.tmp`;
+    fs.writeFileSync(tempFile, JSON.stringify(staff, null, 2), "utf8");
+    try {
+      fs.renameSync(tempFile, STAFF_FILE);
+    } catch {
+      fs.copyFileSync(tempFile, STAFF_FILE);
+      fs.unlinkSync(tempFile);
+    }
+    return true;
+  } catch (error) {
+    console.error(`[${RESOURCE_NAME}] Falha ao salvar staff.json.`, error);
+    return false;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -485,6 +851,8 @@ function ensureProfile(player) {
       lastSeen: Date.now(),
       lastPosition: null,
       matricula: nextMatricula(),
+      character: null,
+      nativeInventory: [],
     };
     data.players[key] = profile;
     dirty = true;
@@ -505,8 +873,76 @@ function ensureProfile(player) {
   }
   profile.hunger = clampInt(profile.hunger, 0, 100, 100);
   profile.thirst = clampInt(profile.thirst, 0, 100, 100);
+  if (!Array.isArray(profile.nativeInventory)) profile.nativeInventory = [];
+  ensureCharacter(profile);
 
   return profile;
+}
+
+/**
+ * Garante o bloco "character" do perfil. Perfis antigos nao tem personagem
+ * criado e passam pela tela de criacao no proximo login.
+ * level/knowledge/talentPoints/trait ja ficam prontos para os sistemas futuros.
+ * @param {any} profile
+ */
+function ensureCharacter(profile) {
+  const raw = profile.character && typeof profile.character === "object" ? profile.character : {};
+  const bloodlineIds = BLOODLINES.map((entry) => entry.id);
+  const created = raw.created === true;
+  profile.character = {
+    created,
+    firstName: typeof raw.firstName === "string" ? raw.firstName : "",
+    lastName: typeof raw.lastName === "string" ? raw.lastName : "",
+    look: raw.look && typeof raw.look === "object" ? raw.look : null,
+    bloodline: bloodlineIds.includes(raw.bloodline) ? raw.bloodline : null,
+    // true depois que o jogador sorteou linhagem e talento na revelacao.
+    revealed: raw.revealed === true,
+    level: clampInt(raw.level, 1, 1000, 1),
+    knowledge: clampInt(raw.knowledge, 0, 100000000, 0),
+    talentPoints: clampInt(raw.talentPoints, 0, 100000, 0),
+    trait: TALENTS.some((talent) => talent.id === raw.trait) ? raw.trait : null,
+  };
+}
+
+/**
+ * Nome RP valido: 2 a 16 letras (com acento), apostrofo ou hifen.
+ * @param {unknown} value
+ * @returns {string} nome normalizado, ou "" se invalido
+ */
+function sanitizeCharacterName(value) {
+  if (typeof value !== "string") return "";
+  const name = value.trim().replace(/\s+/g, " ");
+  if (name.length < 2 || name.length > 16) return "";
+  if (!/^[\p{L}][\p{L}'\-]*$/u.test(name)) return "";
+  return name.charAt(0).toLocaleUpperCase("pt-BR") + name.slice(1);
+}
+
+/**
+ * Sorteio por peso.
+ * @template {{ weight: number }} T
+ * @param {T[]} list
+ * @returns {T}
+ */
+function rollWeighted(list) {
+  const total = list.reduce((sum, entry) => sum + entry.weight, 0);
+  let roll = Math.random() * total;
+  for (const entry of list) {
+    roll -= entry.weight;
+    if (roll < 0) return entry;
+  }
+  return list[list.length - 1];
+}
+
+/** @param {string|null} id */
+function bloodlineLabel(id) {
+  const entry = BLOODLINES.find((item) => item.id === id);
+  return entry ? entry.label : "A revelar";
+}
+
+/** @param {string|null} id @returns {string|null} */
+function talentLabel(id) {
+  const entry = TALENTS.find((item) => item.id === id);
+  return entry ? entry.label : null;
 }
 
 /**
@@ -524,6 +960,27 @@ function setHouse(player, house) {
 
   profile.house = house;
   scheduleSave();
+  notifyProfileChanged(player);
+  return true;
+}
+
+/**
+ * Deixa o jogador sem casa para refazer a cerimonia do Chapeu Seletor.
+ * Uso exclusivo de admin (Painel Admin > Resetar casa).
+ * @param {Player} player
+ * @returns {boolean} false se ele ja estava sem casa
+ */
+function resetHouse(player) {
+  const profile = ensureProfile(player);
+  if (!profile.house) return false;
+  profile.house = null;
+  try {
+    player.house = "Unaffiliated";
+  } catch {
+    // Jogador ainda sem corpo: a casa nativa e aplicada no proximo worldReady.
+  }
+  dirty = true;
+  saveData();
   notifyProfileChanged(player);
   return true;
 }
@@ -724,6 +1181,22 @@ function getRegisteredCount() {
 }
 
 /**
+ * Lista somente leitura dos perfis cadastrados (painel de professores).
+ * @returns {Array<{ accountId: string, nickname: string, name: string, house: string|null, matricula: number, createdAt: number, lastSeen: number }>}
+ */
+function listProfiles() {
+  return Object.values(data.players).map((profile) => ({
+    accountId: profile.accountId,
+    nickname: profile.nickname,
+    name: displayNameById(profile.accountId || ""),
+    house: profile.house,
+    matricula: Number(profile.matricula) || 0,
+    createdAt: Number(profile.createdAt) || 0,
+    lastSeen: Number(profile.lastSeen) || 0,
+  }));
+}
+
+/**
  * @param {Player} player
  * @returns {{ house: string|null, galleons: number, hunger: number, thirst: number, items: Record<string, number> }}
  */
@@ -748,6 +1221,7 @@ Events.on("resourceStart", (resourceName) => {
   loadConfig();
   loadAdmins();
   loadData();
+  loadStaff();
 
   const spawnOk = World.setSpawn({
     position: { x: config.spawn.x, y: config.spawn.y, z: config.spawn.z },
@@ -775,6 +1249,14 @@ Events.on("resourceStart", (resourceName) => {
     });
     // Quem ja esta jogando continua tendo a "Ultima localizacao" gravada.
     if (isWorldLoaded(player)) positionTracked.add(player.id);
+    // O inventario do runtime sobrevive ao reload: volta a ser salvo, sem
+    // sobrescrever o que esta salvo com um inventario vazio.
+    try {
+      if (player.inventory.list().length > 0 || profile.nativeInventory.length === 0) inventoryReady.add(player.id);
+      else restoreNativeInventory(player);
+    } catch {
+      // inventario indisponivel
+    }
   }
 
   autosaveInterval = setInterval(saveData, 60000);
@@ -812,6 +1294,9 @@ Events.on("resourceStop", (resourceName) => {
 Events.on("playerConnect", (player) => {
   // Fixa a chave verificada desta conexao antes de qualquer chamada.
   sessionKeys.set(player.id, profileKey(player));
+  // Ultimo login anterior a esta conexao (ensureProfile atualiza lastSeen).
+  const previousProfile = data.players[sessionKeys.get(player.id)];
+  const previousSeen = previousProfile && Number(previousProfile.lastSeen) > 0 ? Number(previousProfile.lastSeen) : 0;
   const profile = ensureProfile(player);
   scheduleSave();
 
@@ -828,7 +1313,10 @@ Events.on("playerConnect", (player) => {
 
   // Inclui última posição se existir
   const hasLastPosition = profile.lastPosition && typeof profile.lastPosition === "object";
+  const character = profile.character && profile.character.created ? profile.character : null;
   const spawnData = {
+    // "Entrando como ..." na tela de spawn.
+    characterName: character ? `${character.firstName} ${character.lastName}`.trim() : player.nickname,
     locations: spawnLocations,
     lastPosition: hasLastPosition ? {
       id: "last",
@@ -840,15 +1328,31 @@ Events.on("playerConnect", (player) => {
     } : null,
   };
 
-  // A escolha so e aceita uma vez por conexao (ver hcrp-spawn:select).
   // Ate o teleporte do spawn terminar, a posicao NAO e gravada: o jogador
   // esta na escola so temporariamente e isso apagaria a "Ultima localizacao".
   positionTracked.delete(player.id);
-  spawnPending.add(player.id);
+  spawnPending.delete(player.id);
   pendingTeleports.delete(player.id);
   worldLoaded.delete(player.id);
 
-  player.emit("hcrp-spawn:open", JSON.stringify(spawnData));
+  restoreNativeInventory(player);
+
+  // Jogador novo: tela de criacao de personagem. Jogador antigo: tela de
+  // selecao; so depois de "Voltar ao Mundo Bruxo" abre a escolha de spawn
+  // (hcrp-spawn:open, ver hcrp-character:continue). As telas so abrem no
+  // loadingFinished, quando o personagem ja existe no mundo.
+  clearCharacterFlow(player.id);
+  pendingSpawnData.set(player.id, spawnData);
+  characterFlow.set(player.id, {
+    mode: profile.character.created ? "select" : "create",
+    previousSeen,
+    opened: false,
+    submitted: false,
+    done: false,
+    firstName: "",
+    lastName: "",
+    timer: null,
+  });
 
   Chat.sendToPlayer(player, `Bem-vindo(a) a Hogwarts, ${player.nickname}!`, {
     author: "Hogwarts RP",
@@ -860,8 +1364,14 @@ Events.on("playerConnect", (player) => {
   });
 
   console.log(
-    `[${RESOURCE_NAME}] ${player.nickname} conectou | accountId=${player.accountId || "(vazio)"} | admin=${isAdmin(player)}`
+    `[${RESOURCE_NAME}] ${player.nickname} conectou | accountId=${player.accountId || "(vazio)"} | admin=${isAdmin(player)} | ` +
+      `cargo=${roleLabel(getRole(player))}`
   );
+  // O cargo e reconhecido pelo accountId assim que o jogador entra.
+  const role = getRole(player);
+  if (role) {
+    Chat.sendToPlayer(player, `Cargo na Academia: ${roleLabel(role)}.`, { author: "Academia de Hogwarts", color: 0xc8a96aff });
+  }
 });
 
 Events.on("worldReady", (player) => {
@@ -886,6 +1396,8 @@ Events.on("playerDisconnect", (player) => {
   spawnPending.delete(player.id);
   pendingTeleports.delete(player.id);
   worldLoaded.delete(player.id);
+  clearCharacterFlow(player.id);
+  inventoryReady.delete(player.id);
 
   dirty = true;
 
@@ -952,6 +1464,32 @@ Events.on("consoleCommand", (command, args) => {
     }
 
     console.log(`[${RESOURCE_NAME}] uso: hcrp:admin add <accountId> | remove <accountId> | list`);
+    return;
+  }
+
+  // Cargos da Academia pelo console (ex.: nomear o primeiro Diretor).
+  if (command === "hcrp:cargo") {
+    const action = (args[0] || "").toLowerCase();
+    if (action === "list") {
+      const members = listStaff();
+      if (members.length === 0) console.log(`[${RESOURCE_NAME}] equipe da Academia vazia.`);
+      for (const member of members) {
+        console.log(`[${RESOURCE_NAME}] ${roleLabel(member.role)} | ${member.name} | accountId=${member.accountId}`);
+      }
+      return;
+    }
+    const accountId = (args[1] || "").trim();
+    if (action === "set" && accountId && isStaffRole((args[2] || "").toLowerCase())) {
+      const result = setRole(null, accountId, /** @type {StaffRole} */ ((args[2] || "").toLowerCase()));
+      console.log(`[${RESOURCE_NAME}] ${result.message}`);
+      return;
+    }
+    if (action === "remove" && accountId) {
+      const result = setRole(null, accountId, null);
+      console.log(`[${RESOURCE_NAME}] ${result.message}`);
+      return;
+    }
+    console.log(`[${RESOURCE_NAME}] uso: hcrp:cargo set <accountId> <diretor|vice|professor> | remove <accountId> | list`);
   }
 });
 
@@ -974,6 +1512,18 @@ function isAdminById(accountId) {
  * @type {Set<number>}
  */
 const spawnPending = new Set();
+
+/**
+ * Estado da tela de personagem de cada conexao (criar ou selecionar).
+ * @type {Map<number, { mode: "create"|"select", previousSeen: number, opened: boolean, submitted: boolean, done: boolean, firstName: string, lastName: string, timer: any }>}
+ */
+const characterFlow = new Map();
+
+/**
+ * Dados da tela de spawn, guardados ate o jogador antigo clicar em "Voltar ao Mundo Bruxo".
+ * @type {Map<number, unknown>}
+ */
+const pendingSpawnData = new Map();
 
 /**
  * Destino escolhido antes do mundo do jogador terminar de carregar.
@@ -1117,6 +1667,7 @@ function teleportToSpawn(player, location) {
       // O personagem ja esta no destino (ou ficou onde estava, se falhou):
       // o cliente do hcrp-spawn pode tirar a tela preta.
       player.emit("hcrp-spawn:arrived", JSON.stringify({ ok: completion.status === 0 }));
+      showRevealIfNeeded(player);
       if (completion.status === 0) {
         console.log(`[${RESOURCE_NAME}] ${nickname} spawnou em ${location.id}.`);
         return;
@@ -1164,6 +1715,7 @@ function handleSpawnSelection(player, locationId) {
 
 Events.on("loadingFinished", (player) => {
   worldLoaded.add(player.id);
+  openCharacterScreen(player);
   const location = pendingTeleports.get(player.id);
   if (!location) return;
   pendingTeleports.delete(player.id);
@@ -1197,6 +1749,308 @@ Events.onClient("hcrp-spawn:select", (player, payload) => {
 });
 
 // ---------------------------------------------------------------------------
+// Inventario nativo: o runtime comeca vazio a cada conexao e descarta tudo ao
+// desconectar. Guardamos as linhas no perfil e devolvemos ao conectar.
+// ---------------------------------------------------------------------------
+
+/**
+ * Jogadores cujo inventario ja foi restaurado nesta conexao. Antes disso as
+ * atualizacoes (inventario vazio do inicio) nao podem apagar o que esta salvo.
+ * @type {Set<number>}
+ */
+const inventoryReady = new Set();
+
+/**
+ * Copia simples de uma linha do inventario (para JSON).
+ * @param {any} row
+ */
+function serializeInventoryRow(row) {
+  /** @type {Record<string, unknown>} */
+  const out = {
+    itemId: String(row.itemId || ""),
+    holder: String(row.holder || ""),
+    variation: String(row.variation || ""),
+    count: Math.max(0, Math.trunc(Number(row.count) || 0)),
+    kind: String(row.kind || "item"),
+    unique: Boolean(row.unique),
+    identified: Boolean(row.identified),
+    equipped: Boolean(row.equipped),
+    hoodUp: Boolean(row.hoodUp),
+    appearanceOverride: String(row.appearanceOverride || ""),
+  };
+  if (row.stats && typeof row.stats === "object") out.stats = { ...row.stats };
+  return out;
+}
+
+/** @param {Player} player */
+function restoreNativeInventory(player) {
+  inventoryReady.delete(player.id);
+  const profile = ensureProfile(player);
+  const rows = profile.nativeInventory.filter((row) => row && typeof row.itemId === "string" && Number(row.count) > 0);
+  if (rows.length === 0) {
+    inventoryReady.add(player.id);
+    return;
+  }
+  const playerId = player.id;
+  const sessionKey = sessionKeys.get(playerId);
+  try {
+    player.inventory.replace(/** @type {any} */ (rows), (err) => {
+      if (sessionKeys.get(playerId) !== sessionKey) return;
+      if (err) {
+        // Nao marca como pronto: o que esta salvo nao e sobrescrito nesta conexao.
+        console.warn(`[${RESOURCE_NAME}] Falha ao restaurar o inventario de ${player.nickname}: ${err.message}`);
+        return;
+      }
+      inventoryReady.add(playerId);
+    });
+  } catch (error) {
+    console.warn(`[${RESOURCE_NAME}] Nao foi possivel restaurar o inventario de ${player.nickname}.`, error);
+  }
+}
+
+Events.on("playerInventoryUpdated", (player, items) => {
+  if (!inventoryReady.has(player.id) || !Array.isArray(items)) return;
+  const profile = ensureProfile(player);
+  profile.nativeInventory = items.filter((row) => row && row.count > 0).map(serializeInventoryRow);
+  scheduleSave();
+});
+
+// ---------------------------------------------------------------------------
+// Personagem: criacao (jogador novo) e selecao (jogador antigo)
+// ---------------------------------------------------------------------------
+
+/** @param {number} playerId */
+function clearCharacterFlow(playerId) {
+  const flow = characterFlow.get(playerId);
+  if (flow && flow.timer) clearTimeout(flow.timer);
+  characterFlow.delete(playerId);
+  pendingSpawnData.delete(playerId);
+}
+
+/**
+ * Le o payload de um evento do cliente (objeto ou JSON em texto).
+ * @param {unknown} payload
+ * @returns {any}
+ */
+function readClientPayload(payload) {
+  if (typeof payload !== "string") return payload && typeof payload === "object" ? payload : null;
+  try {
+    return JSON.parse(payload);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Nome do local conhecido mais proximo da ultima posicao do jogador.
+ * @param {PlayerProfile} profile
+ * @returns {string}
+ */
+function describeLastLocation(profile) {
+  const last = profile.lastPosition;
+  if (!last || typeof last !== "object") return "—";
+  let best = null;
+  let bestDistance = Infinity;
+  for (const loc of config.spawnLocations) {
+    const distance = Math.hypot(loc.x - last.x, loc.y - last.y, loc.z - last.z);
+    if (distance < bestDistance) {
+      best = loc;
+      bestDistance = distance;
+    }
+  }
+  return best ? best.label : "—";
+}
+
+/**
+ * Dados do painel "Registro Magico" da tela de selecao.
+ * @param {PlayerProfile} profile
+ * @param {number} previousSeen
+ */
+function buildCharacterPanel(profile, previousSeen) {
+  const character = profile.character;
+  return {
+    matricula: profile.matricula,
+    name: `${character.firstName} ${character.lastName}`.trim() || profile.nickname,
+    house: profile.house ? HOUSE_LABELS[profile.house] || profile.house : null,
+    level: character.level,
+    knowledge: character.knowledge,
+    talentPoints: character.talentPoints,
+    galleons: profile.galleons,
+    lastLocation: describeLastLocation(profile),
+    lastLogin: previousSeen > 0 ? previousSeen : null,
+    bloodline: bloodlineLabel(character.bloodline),
+    trait: talentLabel(character.trait),
+  };
+}
+
+/**
+ * Abre a tela de criacao/selecao no cliente (uma vez por conexao).
+ * @param {Player} player
+ */
+function openCharacterScreen(player) {
+  const flow = characterFlow.get(player.id);
+  if (!flow || flow.opened) return;
+  flow.opened = true;
+
+  const profile = ensureProfile(player);
+  if (flow.mode === "select") {
+    // O avatar da tela de selecao veste o visual salvo do personagem.
+    if (profile.character.look) {
+      try {
+        player.setLook(profile.character.look);
+      } catch (error) {
+        console.warn(`[${RESOURCE_NAME}] Nao foi possivel aplicar o visual salvo de ${player.nickname}.`, error);
+      }
+    }
+    player.emit(
+      "hcrp-character:open",
+      JSON.stringify({ mode: "select", panel: buildCharacterPanel(profile, flow.previousSeen) })
+    );
+    return;
+  }
+
+  player.emit("hcrp-character:open", JSON.stringify({ mode: "create" }));
+}
+
+/**
+ * Conclui a criacao: grava nome, visual e linhagem sorteada, e leva o
+ * personagem novo ao Expresso de Hogwarts.
+ * @param {Player} player
+ * @param {any} look
+ */
+function finalizeCharacter(player, look) {
+  const flow = characterFlow.get(player.id);
+  if (!flow || flow.mode !== "create" || !flow.submitted || flow.done) return;
+  flow.done = true;
+  if (flow.timer) {
+    clearTimeout(flow.timer);
+    flow.timer = null;
+  }
+
+  let finalLook = look && typeof look === "object" ? look : null;
+  if (!finalLook) {
+    try {
+      finalLook = player.getLook();
+    } catch {
+      finalLook = null;
+    }
+  }
+
+  const profile = ensureProfile(player);
+  profile.character = {
+    ...profile.character,
+    created: true,
+    firstName: flow.firstName,
+    lastName: flow.lastName,
+    look: finalLook,
+    bloodline: null,
+    trait: null,
+    revealed: false,
+  };
+  dirty = true;
+  saveData();
+  notifyProfileChanged(player);
+
+  player.emit("hcrp-character:close", "{}");
+  characterFlow.delete(player.id);
+  pendingSpawnData.delete(player.id);
+
+  console.log(
+    `[${RESOURCE_NAME}] ${player.nickname} criou o personagem ${flow.firstName} ${flow.lastName}.`
+  );
+  handleSpawnSelection(player, NEW_CHARACTER_SPAWN_ID);
+}
+
+/**
+ * Oferece a revelacao (sorteio de linhagem e talento) enquanto o jogador
+ * ainda nao sorteou. O sorteio em si acontece em hcrp-character:reveal.
+ * @param {Player} player
+ */
+function showRevealIfNeeded(player) {
+  const playerId = player.id;
+  const sessionKey = sessionKeys.get(playerId);
+  const profile = ensureProfile(player);
+  if (!profile.character.created || profile.character.revealed) return;
+
+  setTimeout(() => {
+    if (sessionKeys.get(playerId) !== sessionKey) return;
+    if (ensureProfile(player).character.revealed) return;
+    player.emit("hcrp-character:reveal-open", "{}");
+  }, REVEAL_POPUP_DELAY_MS);
+}
+
+// Sorteio da revelacao: so uma vez por personagem, decidido pelo servidor.
+Events.onClient("hcrp-character:reveal", (player) => {
+  if (!characterFlowIdle(player)) return;
+  const profile = ensureProfile(player);
+  if (!profile.character.created || profile.character.revealed) return;
+
+  const bloodline = rollWeighted(BLOODLINES);
+  const talent = rollWeighted(TALENTS);
+  profile.character.bloodline = bloodline.id;
+  profile.character.trait = talent.id;
+  profile.character.revealed = true;
+  dirty = true;
+  saveData();
+  notifyProfileChanged(player);
+
+  player.emit(
+    "hcrp-character:reveal-result",
+    JSON.stringify({
+      bloodline: bloodline.label,
+      talent: { label: talent.label, description: talent.description },
+    })
+  );
+  console.log(`[${RESOURCE_NAME}] ${player.nickname} revelou: ${bloodline.label} / ${talent.label}.`);
+});
+
+/** O jogador nao esta no meio da criacao/selecao. @param {Player} player */
+function characterFlowIdle(player) {
+  return !characterFlow.has(player.id);
+}
+
+// O jogador confirmou a criacao: o servidor valida o nome e espera o visual
+// (Creator.commit no cliente gera playerAppearanceChanged).
+Events.onClient("hcrp-character:create", (player, payload) => {
+  const flow = characterFlow.get(player.id);
+  if (!flow || flow.mode !== "create" || !flow.opened || flow.submitted) return;
+
+  const data = readClientPayload(payload);
+  const firstName = sanitizeCharacterName(data && data.firstName);
+  const lastName = sanitizeCharacterName(data && data.lastName);
+  if (!firstName || !lastName) {
+    player.emit(
+      "hcrp-character:error",
+      JSON.stringify({ message: "Informe nome e sobrenome com 2 a 16 letras." })
+    );
+    return;
+  }
+
+  flow.submitted = true;
+  flow.firstName = firstName;
+  flow.lastName = lastName;
+  // Se o aviso de visual nao chegar, usa o visual atual do jogador.
+  flow.timer = setTimeout(() => finalizeCharacter(player, null), LOOK_WAIT_MS);
+});
+
+Events.on("playerAppearanceChanged", (player, look) => {
+  finalizeCharacter(player, look);
+});
+
+// Jogador antigo clicou em "Voltar ao Mundo Bruxo": abre a escolha de spawn.
+Events.onClient("hcrp-character:continue", (player) => {
+  const flow = characterFlow.get(player.id);
+  if (!flow || flow.mode !== "select" || !flow.opened) return;
+  const spawnData = pendingSpawnData.get(player.id);
+  characterFlow.delete(player.id);
+  pendingSpawnData.delete(player.id);
+
+  spawnPending.add(player.id);
+  player.emit("hcrp-character:close", "{}");
+  player.emit("hcrp-spawn:open", JSON.stringify(spawnData || { locations: [], lastPosition: null }));
+});
+
+// ---------------------------------------------------------------------------
 // API para os outros resources
 // ---------------------------------------------------------------------------
 
@@ -1206,6 +2060,7 @@ Exports.register("store", {
   getProfile,
   getPublicProfile,
   getRegisteredCount,
+  listProfiles,
   getNeeds,
   setHunger,
   addHunger,
@@ -1213,8 +2068,21 @@ Exports.register("store", {
   addThirst,
   restoreNeedsOnRevive,
   setHouse,
+  resetHouse,
   isAdmin,
   isProfessor,
+  // Cargos da Academia
+  STAFF_ROLES,
+  roleLabel,
+  getRole,
+  getRoleById,
+  hasAcademyRole,
+  canManageStaff,
+  assignableRoles,
+  setRole,
+  listStaff,
+  staffLog,
+  displayNameById,
   addGalleons,
   spendGalleons,
   transferGalleons,

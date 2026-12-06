@@ -86,6 +86,10 @@ const el = {
   slot1: /** @type {HTMLElement} */ (document.getElementById("slot1")),
   slotIcon0: /** @type {HTMLElement} */ (document.getElementById("slotIcon0")),
   slotIcon1: /** @type {HTMLElement} */ (document.getElementById("slotIcon1")),
+  slot2: /** @type {HTMLElement} */ (document.getElementById("slot2")),
+  slot3: /** @type {HTMLElement} */ (document.getElementById("slot3")),
+  slotIcon2: /** @type {HTMLElement} */ (document.getElementById("slotIcon2")),
+  slotIcon3: /** @type {HTMLElement} */ (document.getElementById("slotIcon3")),
   clock: /** @type {HTMLElement} */ (document.getElementById("worldClock")),
   dateText: /** @type {HTMLElement} */ (document.getElementById("worldDateText")),
   onlineCount: /** @type {HTMLElement} */ (document.getElementById("onlineCount")),
@@ -177,12 +181,26 @@ function setNeedFill(item, value) {
   icon.style.setProperty("--fill", `${level}%`);
 }
 
+/** Arquivo do brasao original de cada casa (hcrp-escmenu/ui/icons/houses/). */
+const HOUSE_CREST_FILES = {
+  Gryffindor: "grifinoria",
+  Hufflepuff: "lufa-lufa",
+  Ravenclaw: "corvinal",
+  Slytherin: "sonserina",
+};
+
 /**
  * Desenha o brasao detalhado da casa do personagem.
  * @param {string|null} house
  * @returns {string}
  */
 function buildCrestSvg(house) {
+  // Brasao original da casa (mesma imagem do menu, pasta do hcrp-escmenu).
+  const crestFile = house && HOUSE_CREST_FILES[/** @type {keyof typeof HOUSE_CREST_FILES} */ (house)];
+  if (crestFile) {
+    return `<img class="crest-img" src="fw://resources/hcrp-escmenu/ui/icons/houses/${crestFile}.png" alt="" />`;
+  }
+
   const palette = house && HOUSE_PALETTES[/** @type {keyof typeof HOUSE_PALETTES} */ (house)]
     ? HOUSE_PALETTES[/** @type {keyof typeof HOUSE_PALETTES} */ (house)]
     : { a: "#1e2430", b: "#9e7e44", glyph: "E", label: "Eldoria" };
@@ -225,7 +243,7 @@ function buildCrestSvg(house) {
 /**
  * @param {HTMLElement} slotEl
  * @param {HTMLElement} iconEl
- * @param {{ itemId?: string, name?: string, icon?: string, quantity?: number } | null} entry
+ * @param {{ itemId?: string, name?: string, icon?: string, quantity?: number, nativeId?: string, art?: string } | null} entry
  */
 function renderShortcut(slotEl, iconEl, entry) {
   if (!entry || !entry.itemId) {
@@ -238,6 +256,16 @@ function renderShortcut(slotEl, iconEl, entry) {
   slotEl.classList.remove("is-empty");
   slotEl.classList.add("is-filled");
   slotEl.title = `${entry.name || entry.itemId} (${entry.quantity || 1}x)`;
+
+  // Item do jogo: mesmo icone nativo do inventario (pasta do hcrp-escmenu).
+  // Arquivo: icons/native/<id em minusculas, so letras e numeros>.png.
+  const nativeKey = typeof entry.nativeId === "string" ? entry.nativeId.toLowerCase().replace(/[^a-z0-9]/g, "") : "";
+  if (nativeKey) {
+    const base = "fw://resources/hcrp-escmenu/ui/icons";
+    const fallback = typeof entry.art === "string" && /^[a-z]+$/.test(entry.art) ? entry.art : "ingredient";
+    iconEl.innerHTML = `<img class="shortcut-art" src="${base}/native/${nativeKey}.png" alt="" onerror="this.onerror=null;this.src='${base}/items/art_${fallback}.svg'">`;
+    return;
+  }
 
   if (ITEM_ART_IDS.has(entry.itemId)) {
     iconEl.innerHTML = `<img class="shortcut-art" src="icons/items/${encodeURIComponent(entry.itemId)}.svg" alt="">`;
@@ -287,6 +315,8 @@ function applyPlayer(data) {
   if (Array.isArray(data.shortcuts)) {
     renderShortcut(el.slot0, el.slotIcon0, data.shortcuts[0] || null);
     renderShortcut(el.slot1, el.slotIcon1, data.shortcuts[1] || null);
+    renderShortcut(el.slot2, el.slotIcon2, data.shortcuts[2] || null);
+    renderShortcut(el.slot3, el.slotIcon3, data.shortcuts[3] || null);
   }
 }
 

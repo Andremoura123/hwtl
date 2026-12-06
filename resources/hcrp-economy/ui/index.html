@@ -3,36 +3,60 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Emporio de Hogsmeade - Hogwarts RP</title>
+    <title>Loja - Hogwarts RP</title>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
     <main class="app">
       <section class="shop" aria-labelledby="shop-title">
+        <span class="corner corner-tl" aria-hidden="true"></span>
+        <span class="corner corner-tr" aria-hidden="true"></span>
+        <span class="corner corner-bl" aria-hidden="true"></span>
+        <span class="corner corner-br" aria-hidden="true"></span>
+
         <header class="shop-header">
-          <div class="title-block">
-            <p id="shop-eyebrow" class="eyebrow">Hogsmeade</p>
-            <h1 id="shop-title">Emporio do Beco</h1>
-            <p id="shop-lede" class="lede">Pocoes, doces e bugigangas para a sua vida em Hogwarts.</p>
+          <h1 id="shop-title">Emporio do Beco</h1>
+          <p class="shop-lede">
+            <span class="diamond" aria-hidden="true"></span>
+            <span id="shop-lede">Pocoes, doces e bugigangas para a sua vida em Hogwarts.</span>
+            <span class="diamond" aria-hidden="true"></span>
+          </p>
+          <button id="close" class="close" type="button" aria-label="Fechar a loja">&times;</button>
+        </header>
+
+        <div class="toolbar">
+          <div class="toolbar-left">
+            <span class="mode-tab is-active">Comprar <b id="item-count">0</b></span>
+            <label class="search">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
+              <input id="search" type="text" placeholder="Buscar itens..." autocomplete="off" spellcheck="false" />
+            </label>
+            <div class="sort" role="group" aria-label="Ordenar">
+              <button type="button" class="sort-btn is-active" data-sort="name">A-Z</button>
+              <button type="button" class="sort-btn" data-sort="price">Preço</button>
+            </div>
+            <nav id="tabs" class="chips" aria-label="Categorias"></nav>
           </div>
 
           <div class="wallet" aria-live="polite">
-            <span class="wallet-label">Carteira</span>
-            <strong id="balance">0</strong>
-            <span class="wallet-unit">galeoes</span>
+            <div class="wallet-cell">
+              <span class="coin" aria-hidden="true"></span>
+              <span class="wallet-text"><small>Galeões</small><strong id="balance">0</strong></span>
+            </div>
+            <div class="wallet-cell">
+              <span class="gem" aria-hidden="true"></span>
+              <span class="wallet-text"><small>Gemas Arcanas</small><strong id="gems">0</strong></span>
+            </div>
           </div>
+        </div>
 
-          <button id="close" class="close" type="button" aria-label="Fechar a loja">Fechar</button>
-        </header>
+        <div class="body">
+          <div id="grid" class="grid" aria-live="polite"></div>
 
-        <nav id="tabs" class="tabs" aria-label="Categorias da loja"></nav>
-
-        <div id="grid" class="grid" aria-live="polite"></div>
-
-        <footer class="footer">
-          <p id="status" class="status" role="status">Carregando a loja...</p>
-          <p class="hint">Os itens ficam salvos no seu personagem. Feche com Esc.</p>
-        </footer>
+          <aside id="detail" class="detail" aria-live="polite">
+            <div class="detail-empty">Escolha um item.</div>
+          </aside>
+        </div>
       </section>
     </main>
 

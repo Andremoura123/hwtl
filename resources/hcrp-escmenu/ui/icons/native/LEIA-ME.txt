@@ -1,0 +1,23 @@
+Icones nativos dos itens do jogo
+================================
+
+Extraidos do Hogwarts Legacy com o FModel (Phoenix/Content/UI/Icons) e
+reduzidos para 128x128.
+
+Nome do arquivo = id do item em minusculas, so letras e numeros:
+  Spider_Fang      -> spiderfang.png
+  BroomAeromancer  -> broomaeromancer.png
+  HippogriffMount  -> hippogriffmount.png
+
+O inventario (hcrp-escmenu) e a HUD (hcrp-hud) montam esse nome sozinhos.
+Sem o arquivo, aparece a ilustracao por tipo (icons/items/art_*.svg).
+
+Para refazer (ex.: depois de um update do jogo):
+  1. No FModel (UE Version = GAME_HogwartsLegacy), clique com o botao direito em
+     Phoenix/Content/UI/Icons > Save Folder's Packages Textures.
+  2. Rode tools/install-native-icons.ps1 (ajuste -Src se o FModel estiver em
+     outra pasta).
+  3. Rode tools/sync-server.ps1 e reconecte o jogo.
+
+Para corrigir um item sem icone: copie o PNG certo para cá com o nome no
+formato acima.

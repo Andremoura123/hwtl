@@ -3,23 +3,30 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Hogwarts RP - Seleção de Spawn</title>
+    <title>Hogwarts RP - Escolha seu destino</title>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <div class="spawn-overlay" id="spawnOverlay" aria-hidden="true">
-      <main class="spawn-container" role="dialog" aria-modal="true" aria-label="Seleção de local de spawn">
+    <div class="spawn-overlay" id="spawnOverlay">
+      <div class="frame" aria-hidden="true">
+        <span class="corner tl"></span><span class="corner tr"></span>
+        <span class="corner bl"></span><span class="corner br"></span>
+      </div>
+
+      <main class="spawn" role="dialog" aria-modal="true" aria-labelledby="spawnTitle">
         <header class="spawn-header">
-          <h1>Bem-vindo a Hogwarts RP</h1>
-          <p class="spawn-subtitle">Escolha onde deseja aparecer</p>
+          <p class="eyebrow">Escolha seu destino</p>
+          <h1 id="spawnTitle">Onde sua história continua?</h1>
+          <div class="rule" aria-hidden="true"><span></span><i></i><span></span></div>
+          <p class="entering" id="spawnEntering" hidden>Entrando como <b id="spawnName"></b></p>
         </header>
 
-        <section class="spawn-options" id="spawnOptions" aria-label="Opções de spawn">
-          <!-- Opções inseridas dinamicamente pelo JS -->
-        </section>
+        <section class="carousel" id="spawnCarousel" aria-label="Destinos"></section>
 
         <footer class="spawn-footer">
-          <p class="spawn-hint">Clique em um local para confirmar</p>
+          <div class="dots" id="spawnDots" aria-hidden="true"></div>
+          <button type="button" class="travel" id="spawnTravel">Viajar para cá</button>
+          <p class="hint">← → para escolher · Enter para viajar</p>
         </footer>
       </main>
     </div>

@@ -52,7 +52,8 @@ const COMMANDS = [
   { name: "pontos", usage: "/pontos <casa> <quantidade> [motivo]", description: "Adiciona ou retira pontos de uma casa.", category: "Admin", admin: true, owner: "hcrp-commands" },
 
   // hcrp-houses
-  { name: "chapeu", usage: "/chapeu", description: "Abre o Chapeu Seletor enquanto voce nao tem casa.", category: "Geral", admin: false, owner: "hcrp-houses" },
+  { name: "chapeu", usage: "/chapeu", description: "Diz se a selecao esta aberta e onde fica a cadeira do Chapeu Seletor.", category: "Geral", admin: false, owner: "hcrp-houses" },
+  { name: "cadeira", usage: "/cadeira definir|procurar|modelo|info|testar|chapeu|girar|assento|animacao|remover", description: "Posiciona a cadeira da cerimonia no Salao Principal (admin ou Diretor).", category: "Admin", admin: true, owner: "hcrp-houses" },
   { name: "casa", usage: "/casa", description: "Mostra a sua casa.", category: "Geral", admin: false, owner: "hcrp-houses" },
 
   // hcrp-chat
@@ -68,6 +69,10 @@ const COMMANDS = [
   { name: "inventario", usage: "/inventario", description: "Lista os itens que voce carrega.", category: "Economia", admin: false, owner: "hcrp-economy" },
   { name: "usar", usage: "/usar <item>", description: "Usa um item consumivel.", category: "Economia", admin: false, owner: "hcrp-economy" },
   { name: "dar", usage: "/dar <jogador> <item> [quantidade]", description: "Entrega um item a um jogador.", category: "Admin", admin: true, owner: "hcrp-economy" },
+  { name: "pos", usage: "/pos [nome]", description: "Mostra/salva a sua posicao atual (tambem /local, /coordenadas).", category: "Admin", admin: true, owner: "hcrp-economy" },
+  { name: "vendedor", usage: "/vendedor <acao>", description: "Gerencia os vendedores fisicos (tambem /vendedores).", category: "Admin", admin: true, owner: "hcrp-economy" },
+  { name: "criatura", usage: "/criatura <acao>", description: "Gerencia as criaturas do mundo (tambem /criaturas).", category: "Admin", admin: true, owner: "hcrp-economy" },
+  { name: "limparnpcs", usage: "/limparnpcs", description: "Remove NPCs criados pelo servidor.", category: "Admin", admin: true, owner: "hcrp-economy" },
 
   // hcrp-admin
   { name: "admin", usage: "/admin", description: "Abre o painel administrativo completo (ou use F5).", category: "Admin", admin: true, owner: "hcrp-admin" },
@@ -84,6 +89,8 @@ const ALIASES = new Map([
 const KNOWN_COMMANDS = new Set([
   ...COMMANDS.map((command) => command.name),
   ...ALIASES.keys(),
+  // Apelidos tratados por outros resources (hcrp-economy).
+  "local", "coordenadas", "vendedores", "criaturas", "limpar_npcs", "limpar-npcs",
 ]);
 
 const HOUSE_LABELS = {
@@ -677,6 +684,19 @@ function commandBroom(player, args) {
 
   if (player.isDead()) {
     reply(player, "Voce nao pode montar uma vassoura agora.", COLOR_ERROR);
+    return;
+  }
+
+  // A vassoura e um item do inventario: sem ela (comprada ou dada por um admin), nada de voar.
+  const profile = core.ensureProfile(player);
+  let nativeBroom = false;
+  try {
+    nativeBroom = player.inventory.list().some((row) => row.count > 0 && /broom/i.test(row.itemId));
+  } catch {
+    nativeBroom = false;
+  }
+  if (!nativeBroom && (Number(profile.items && profile.items.vassoura) || 0) <= 0) {
+    reply(player, "Voce nao tem uma Vassoura no inventario.", COLOR_ERROR);
     return;
   }
 

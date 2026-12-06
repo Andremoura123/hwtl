@@ -6,7 +6,8 @@
  */
 
 /* Ao abrir a Academia, o menu ESC some e o quadro da Academia ocupa o mesmo lugar. */
-body.academy-open #escmenu {
+body.academy-open #escmenu,
+body.spellbook-open #escmenu {
   opacity: 0;
   pointer-events: none;
   transform: scale(0.99);

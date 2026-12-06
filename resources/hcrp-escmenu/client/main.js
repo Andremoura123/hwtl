@@ -148,6 +148,120 @@ function collectClientData() {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Magias equipadas (teclas 1-4 do conjunto)
+// ---------------------------------------------------------------------------
+// O servidor valida e guarda; aqui so aplicamos nos slots do jogo. No login o
+// servidor manda as magias salvas (restoreSpells) e so depois disso passamos a
+// reportar mudancas (spellSync), para o estado inicial do jogo nao apagar o salvo.
+
+/** O servidor ja mandou as magias salvas e elas foram reaplicadas. */
+let spellsRestored = false;
+/** @type {any} */
+let spellSyncTimer = null;
+
+/**
+ * Grava nos slots do jogo. Devolve false se algum slot nao foi aceito.
+ * @param {number} loadout
+ * @param {Array<string|null>} names
+ * @returns {boolean}
+ */
+function applySpellSlots(loadout, names) {
+  let ok = true;
+  for (let slot = 0; slot < 4; slot += 1) {
+    const wanted = typeof names[slot] === "string" && names[slot] ? names[slot] : null;
+    try {
+      const state = Spells.loadout(loadout);
+      if (!state) {
+        ok = false;
+        continue;
+      }
+      const current = typeof state.slots[slot] === "string" && state.slots[slot] ? state.slots[slot] : null;
+      const same =
+        (current === null && wanted === null) ||
+        (current !== null && wanted !== null && current.replace(/^Spell_/i, "").toLowerCase() === wanted.toLowerCase());
+      if (same) continue;
+      if (!Spells.setLoadoutSlot(slot, wanted, loadout, false)) ok = false;
+    } catch {
+      ok = false;
+    }
+  }
+  return ok;
+}
+
+function reportSpellState() {
+  if (!spellsRestored) return;
+  const data = /** @type {any} */ (collectClientData());
+  const loadouts = data.spells.loadouts.map((entry) => ({ index: entry.index, slots: entry.slots }));
+  Events.emitServer("hcrp-escmenu:spellSync", { loadouts });
+}
+
+function scheduleSpellSync() {
+  if (!spellsRestored) return;
+  if (spellSyncTimer !== null) clearTimeout(spellSyncTimer);
+  spellSyncTimer = setTimeout(() => {
+    spellSyncTimer = null;
+    reportSpellState();
+  }, 800);
+}
+
+Events.on("hcrp-escmenu:applySpells", (payload) => {
+  const data = /** @type {any} */ (typeof payload === "string" ? safeParse(payload) : payload);
+  if (!data || typeof data !== "object") return;
+  const loadout = Math.trunc(Number(data.loadout));
+  const names = Array.isArray(data.slots) ? data.slots : [];
+  const ok = Number.isInteger(loadout) && loadout >= 0 && loadout < 4 && applySpellSlots(loadout, names);
+  sendToView("hcrp-escmenu:actionResult", {
+    ok,
+    message: ok ? String(data.message || "Magias atualizadas.") : "O jogo nao aceitou a troca de magia. Tente de novo.",
+  });
+  requestSnapshot();
+});
+
+Events.on("hcrp-escmenu:restoreSpells", (payload) => {
+  const data = /** @type {any} */ (typeof payload === "string" ? safeParse(payload) : payload);
+  const loadouts = data && typeof data.loadouts === "object" && data.loadouts ? data.loadouts : {};
+  let attempts = 0;
+  const attempt = () => {
+    attempts += 1;
+    let ok = true;
+    for (const [index, names] of Object.entries(loadouts)) {
+      if (!Array.isArray(names)) continue;
+      if (!applySpellSlots(Number(index), names)) ok = false;
+    }
+    // O hcrp-admin libera as magias e os conjuntos logo apos o login; tenta de novo ate dar certo.
+    if (!ok && attempts < 8) {
+      setTimeout(attempt, 1500);
+      return;
+    }
+    spellsRestored = true;
+  };
+  setTimeout(attempt, 2500);
+});
+
+/**
+ * @param {string} text
+ * @returns {unknown}
+ */
+function safeParse(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+tryNative("ouvir mudancas de magias", () => {
+  Events.on("spellAssignment", scheduleSpellSync);
+});
+
+// Troca de conjunto pelas teclas nativas (F1-F4 / 5-8): com o menu aberto, atualiza o destaque.
+tryNative("ouvir troca de conjunto", () => {
+  Events.on("spellLoadoutChanged", () => {
+    if (view !== null) requestSnapshot();
+  });
+});
+
 function requestSnapshot() {
   Events.emitServer("hcrp-escmenu:request", collectClientData());
 }
@@ -296,6 +410,41 @@ function openMenu(page) {
     });
   });
 
+  Web.on(view, "hcrp-escmenu:spell", (data) => {
+    if (!data || typeof data !== "object") return;
+    const payload = /** @type {any} */ (data);
+    Events.emitServer("hcrp-escmenu:spell", {
+      action: payload.action,
+      lockId: payload.lockId,
+      slot: payload.slot,
+      loadout: payload.loadout,
+      client: collectClientData(),
+    });
+  });
+
+  // Botao "Ativar" (ou F1-F4 com a aba Magias aberta): troca o conjunto como as teclas nativas.
+  Web.on(view, "hcrp-escmenu:activateSet", (data) => {
+    const index = data && typeof data === "object" ? Math.trunc(Number(/** @type {any} */ (data).loadout)) : -1;
+    if (!Number.isInteger(index) || index < 0 || index > 3) return;
+    let ok = false;
+    try {
+      ok = Spells.setCurrentLoadout(index);
+    } catch {
+      ok = false;
+    }
+    sendToView("hcrp-escmenu:actionResult", {
+      ok,
+      message: ok ? `Conjunto F${index + 1} ativado.` : `Nao foi possivel ativar o conjunto F${index + 1}.`,
+    });
+    requestSnapshot();
+  });
+
+  // Painel do professor: o servidor valida o cargo e cada acao.
+  Web.on(view, "hcrp-escmenu:academy", (data) => {
+    if (!data || typeof data !== "object") return;
+    Events.emitServer("hcrp-escmenu:academy", { ...(/** @type {any} */ (data)), client: collectClientData() });
+  });
+
   Web.on(view, "hcrp-escmenu:inventory", (data) => {
     if (!data || typeof data !== "object") return;
     const payload = /** @type {any} */ (data);
@@ -311,6 +460,245 @@ function openMenu(page) {
 Events.on("hcrp-escmenu:data", (payload) => {
   pendingSnapshot = payload;
   sendToView("hcrp-escmenu:data", payload);
+});
+
+// ---------------------------------------------------------------------------
+// Aviso de Hogwarts (enviado por professores)
+// ---------------------------------------------------------------------------
+
+const NOTICE_URL = "fw://resources/hcrp-escmenu/ui/notice.html";
+const NOTICE_MS = 8000;
+// Som de notificacao do proprio jogo (eventos Wwise). O primeiro que existir e
+// tocar e usado; sem nenhum, a janela do aviso toca um sininho suave.
+// "UI_Menu_Select" e um evento confirmado na documentacao do ArcaneMP.
+const NOTICE_SOUNDS = [
+  "UI_Notification",
+  "UI_Notification_Play",
+  "UI_HUD_Notification",
+  "UI_Quest_Update",
+  "UI_Mission_Update",
+  "UI_Journal_Update",
+  "UI_Owl_Post",
+  "UI_Menu_Select",
+];
+/** @type {string|null|undefined} Evento escolhido (undefined = ainda nao testado; null = nenhum). */
+let noticeSound = undefined;
+
+/**
+ * Toca o som de notificacao nativo.
+ * @returns {boolean} false quando nenhum som do jogo tocou (usar o sininho).
+ */
+function playNoticeSound() {
+  try {
+    if (noticeSound) return Audio.playSound(noticeSound) !== 0;
+    if (noticeSound === null) return false;
+    for (const event of NOTICE_SOUNDS) {
+      if (!Audio.bankFor(event)) continue;
+      if (Audio.playSound(event) !== 0) {
+        noticeSound = event;
+        console.log(`[${RESOURCE_NAME}] Som do aviso: ${event}`);
+        return true;
+      }
+    }
+    noticeSound = null;
+    console.log(`[${RESOURCE_NAME}] Nenhum som nativo de aviso disponivel; usando o sininho.`);
+  } catch (error) {
+    console.error(`[${RESOURCE_NAME}] Falha ao tocar o som do aviso.`, error);
+  }
+  return false;
+}
+/** @type {number|null} */
+let noticeView = null;
+let noticeReady = false;
+/** @type {unknown[]} */
+let noticeQueue = [];
+/** @type {any} */
+let noticeTimer = null;
+
+function closeNotice() {
+  if (noticeTimer !== null) {
+    clearTimeout(noticeTimer);
+    noticeTimer = null;
+  }
+  if (noticeView !== null) {
+    try {
+      Web.destroyView(noticeView);
+    } catch {
+      // ja fechado
+    }
+  }
+  noticeView = null;
+  noticeReady = false;
+}
+
+function showNextNotice() {
+  if (!noticeReady || noticeView === null) return;
+  const next = noticeQueue.shift();
+  if (next === undefined) {
+    closeNotice();
+    return;
+  }
+  try {
+    const chime = !playNoticeSound();
+    Web.emit(noticeView, "hcrp-escmenu:notice", { .../** @type {object} */ (next), chime });
+  } catch (error) {
+    console.error(`[${RESOURCE_NAME}] Falha ao mostrar o aviso.`, error);
+  }
+  noticeTimer = setTimeout(showNextNotice, NOTICE_MS);
+}
+
+Events.on("hcrp-escmenu:notice", (payload) => {
+  const data = typeof payload === "string" ? safeParse(payload) : payload;
+  if (!data || typeof data !== "object") return;
+  noticeQueue.push(data);
+  if (noticeQueue.length > 5) noticeQueue = noticeQueue.slice(-5);
+  if (noticeView !== null) return;
+  try {
+    // Sem foco: o jogador continua jogando enquanto le o aviso.
+    noticeView = Web.createView(NOTICE_URL, { focus: false, zIndex: 150, visible: true });
+  } catch (error) {
+    console.error(`[${RESOURCE_NAME}] Nao foi possivel abrir o aviso.`, error);
+    noticeView = null;
+    return;
+  }
+  Web.on(noticeView, "hcrp-escmenu:noticeReady", () => {
+    noticeReady = true;
+    if (noticeTimer === null) showNextNotice();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Licao de magia (Academia): o professor manda, o jogo abre a licao nativa
+// ---------------------------------------------------------------------------
+// A licao nativa e o minijogo de tracar o feitico das aulas do jogo. O jogo tem
+// licao propria para algumas magias; as outras usam o tracado de uma licao
+// parecida com o icone da magia certa. Quem decide se a magia e liberada e o
+// servidor, a partir do resultado que mandamos.
+
+const LESSON_RETRY_MS = 3000;
+const LESSON_WAIT_MS = 120000;
+// Licoes nativas usadas como tracado para magias sem licao propria (na ordem).
+const LESSON_LOOKS = ["Levioso", "Accio", "Revelio", "Lumos"];
+
+/** @type {{ classId: string, name: string, label: string, since: number, requestId: number|null, timer: any }|null} */
+let lesson = null;
+
+/** @param {string} value */
+function lessonKey(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/^spell_/, "")
+    .replace(/[^a-z]/g, "");
+}
+
+/**
+ * Nome da licao para a magia: a do proprio jogo, ou uma criada por este resource.
+ * @param {string} name
+ * @param {string} label
+ * @returns {string|null}
+ */
+function lessonFor(name, label) {
+  const supported = SpellLearning.supportedSpells();
+  const stock = supported.find((entry) => lessonKey(entry) === lessonKey(name));
+  if (stock) return stock;
+  const id = `hc_${String(name).replace(/[^A-Za-z0-9_]/g, "")}`.slice(0, 32);
+  if (SpellLearning.lessons().includes(id)) return id;
+  const look =
+    LESSON_LOOKS.map((wanted) => supported.find((entry) => lessonKey(entry) === lessonKey(wanted))).find(Boolean) ||
+    supported[0];
+  if (!look) return null;
+  const title = String(label || name).slice(0, 128);
+  let defined = SpellLearning.define(id, { title, look, icon: name });
+  // Sem icone conhecido para essa magia: fica o icone da licao base.
+  if (!defined.ok) defined = SpellLearning.define(id, { title, look });
+  if (!defined.ok) console.error(`[${RESOURCE_NAME}] Licao para ${name} recusada: ${defined.reason}`);
+  return defined.ok ? id : null;
+}
+
+/**
+ * @param {string} classId
+ * @param {string} status
+ * @param {string|null} [reason]
+ */
+function reportLesson(classId, status, reason) {
+  Events.emitServer("hcrp-escmenu:lessonResult", { classId, status, reason: reason || null });
+}
+
+function clearLesson() {
+  if (lesson && lesson.timer !== null) clearTimeout(lesson.timer);
+  lesson = null;
+}
+
+function tryStartLesson() {
+  const current = lesson;
+  if (!current) return;
+  current.timer = null;
+  let started = false;
+  let reason = "";
+  try {
+    const name = lessonFor(current.name, current.label);
+    if (!name) {
+      reason = "sem licao para esta magia";
+    } else {
+      const request = SpellLearning.start(name);
+      started = request.started;
+      reason = request.reason || "";
+      if (started) current.requestId = request.requestId;
+    }
+  } catch (error) {
+    reason = String(error);
+  }
+  if (started) return;
+  // O jogo so abre a licao com o mundo pronto e sem menu nativo aberto: tenta de novo.
+  if (Date.now() - current.since < LESSON_WAIT_MS && reason !== "sem licao para esta magia") {
+    current.timer = setTimeout(tryStartLesson, LESSON_RETRY_MS);
+    return;
+  }
+  console.error(`[${RESOURCE_NAME}] Licao de ${current.label} nao abriu: ${reason}`);
+  clearLesson();
+  reportLesson(current.classId, "unavailable", reason);
+}
+
+Events.on("hcrp-escmenu:lesson", (payload) => {
+  const data = /** @type {any} */ (typeof payload === "string" ? safeParse(payload) : payload);
+  if (!data || typeof data !== "object" || typeof data.classId !== "string") return;
+  if (lesson && lesson.requestId !== null) {
+    tryNative("cancelar a licao anterior", () => SpellLearning.cancel(/** @type {number} */ (lesson && lesson.requestId)));
+  }
+  clearLesson();
+  // O menu ESC fecha para a licao ocupar a tela.
+  destroyView();
+  lesson = {
+    classId: data.classId,
+    name: String(data.name || ""),
+    label: String(data.label || data.name || ""),
+    since: Date.now(),
+    requestId: null,
+    timer: null,
+  };
+  lesson.timer = setTimeout(tryStartLesson, 600);
+});
+
+Events.on("hcrp-escmenu:lessonCancel", (payload) => {
+  const data = /** @type {any} */ (typeof payload === "string" ? safeParse(payload) : payload);
+  if (!lesson || !data || data.classId !== lesson.classId) return;
+  const requestId = lesson.requestId;
+  clearLesson();
+  if (requestId !== null) tryNative("encerrar a licao", () => SpellLearning.cancel(requestId));
+});
+
+tryNative("ouvir o fim da licao", () => {
+  Events.on("spellLearningFinished", (result) => {
+    if (!lesson || result.requestId !== lesson.requestId) return;
+    const classId = lesson.classId;
+    clearLesson();
+    reportLesson(classId, result.status, result.reason);
+  });
+});
+
+// O painel do professor se atualiza quando um aluno termina a licao.
+Events.on("hcrp-escmenu:academyChanged", () => {
+  if (view !== null) requestSnapshot();
 });
 
 Events.on("hcrp-escmenu:ticketResult", (payload) => {
@@ -501,13 +889,54 @@ if (escKeyName === null) {
 tryNative("vincular a tecla I", () => Key.bind("i", "down", onInventoryKeyPressed));
 // A aba Inventario nativa ja esta bloqueada; engolir o I garante que o jogo nao reaja.
 tryNative("bloquear o I no jogo", () => Game.setKeySwallowed("i", true));
+// Teclas 5-8: usam o item vinculado ao atalho do inventario (as F1-F4 e 1-4 sao dos feiticos).
+// O Key.bind so dispara com o jogo em foco e sem UI capturando a entrada, entao com o menu
+// aberto quem trata as teclas e a propria UI do menu.
+const HOTKEY_NAMES = [["5"], ["6"], ["7"], ["8"]];
+HOTKEY_NAMES.forEach((names, slot) => {
+  let bound = false;
+  for (const name of names) {
+    if (bound) break;
+    try {
+      bound = Key.bind(name, "down", () => {
+        if (nativeState !== "none") return;
+        Events.emitServer("hcrp-escmenu:hotkey", { slot });
+      });
+    } catch (error) {
+      console.warn(`[${RESOURCE_NAME}] Tecla '${name}' recusada pelo Key.bind.`, error);
+    }
+  }
+  if (!bound) console.warn(`[${RESOURCE_NAME}] Nao foi possivel vincular a tecla do atalho ${slot + 5}.`);
+});
+
+Events.on("hcrp-escmenu:toast", (raw) => {
+  /** @type {any} */
+  let data = raw;
+  if (typeof data === "string") {
+    try {
+      data = JSON.parse(data);
+    } catch {
+      data = null;
+    }
+  }
+  if (data && typeof data.message === "string" && data.message) {
+    tryNative("avisar na tela", () => Game.notify(data.message));
+  }
+});
+
 // O M NAO e engolido: o jogo precisa dele para abrir e fechar o mapa nativo.
 tryNative("vincular a tecla M", () => Key.bind("m", "down", onMapKeyPressed));
 
 Events.on("resourceStop", (resourceName) => {
   if (resourceName !== RESOURCE_NAME) return;
   destroyView();
+  closeNotice();
   stopNativeTimers();
+  if (lesson && lesson.requestId !== null) {
+    const requestId = lesson.requestId;
+    tryNative("encerrar a licao", () => SpellLearning.cancel(requestId));
+  }
+  clearLesson();
   // O runtime ja libera estas travas ao parar o resource; desfazemos por garantia.
   tryNative("restaurar o Guia de Campo", () => {
     Game.setPauseMenuEnabled(true);
@@ -524,5 +953,6 @@ Events.on("resourceStop", (resourceName) => {
     Key.unbind("esc");
     Key.unbind("i");
     Key.unbind("m");
+    for (const names of HOTKEY_NAMES) for (const name of names) Key.unbind(name);
   });
 });

@@ -1,21 +1,51 @@
 /**
  * hcrp-spawn (UI)
  * ------------------------------------------------------------------
- * Renderiza a tela de seleção de spawn e envia a escolha para o servidor.
+ * Tela "Onde sua historia continua?": carrossel de destinos. O card do
+ * centro e o escolhido; "Viajar para ca" (ou Enter) envia a escolha.
+ *
+ * Imagens dos cards: ui/img/<id>.jpg ou .png (ex.: img/hogwarts.jpg).
+ * A "Ultima posicao" usa img/last.* e, se nao existir, a de Hogwarts.
+ * Sem imagem, o card mostra um icone sobre um fundo dourado escuro.
  */
 
 const el = {
   overlay: /** @type {HTMLElement} */ (document.getElementById("spawnOverlay")),
-  options: /** @type {HTMLElement} */ (document.getElementById("spawnOptions")),
+  carousel: /** @type {HTMLElement} */ (document.getElementById("spawnCarousel")),
+  dots: /** @type {HTMLElement} */ (document.getElementById("spawnDots")),
+  travel: /** @type {HTMLButtonElement} */ (document.getElementById("spawnTravel")),
+  entering: /** @type {HTMLElement} */ (document.getElementById("spawnEntering")),
+  name: /** @type {HTMLElement} */ (document.getElementById("spawnName")),
 };
 
-let currentSpawnData = null;
-let selectionLocked = false;
+/** Texto de cada destino conhecido (o resto usa o padrao). */
+const DESCRIPTIONS = {
+  last: "Voltar para onde você parou.",
+  hogwarts: "O castelo da Escola de Magia e Bruxaria.",
+  hogsmeade: "A única vila totalmente bruxa da Grã-Bretanha.",
+  expresso: "A estação do Expresso de Hogwarts.",
+};
 
-/**
- * @param {string} raw
- * @returns {any}
- */
+const ICONS = {
+  castle:
+    '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M10 56V30l5-4 5 4v26M44 56V30l5-4 5 4v26M20 56V36h24v20M28 56v-9a4 4 0 0 1 8 0v9M24 36V22l8-10 8 10v14"/><path d="M6 56h52"/></svg>',
+  village:
+    '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M8 56V32l14-12 14 12v24M36 40l10-9 10 9v16M18 56V44h8v12M6 56h52"/></svg>',
+  train:
+    '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="14" y="14" width="36" height="32" rx="6"/><path d="M14 32h36M24 46l-6 10M40 46l6 10M22 24h20"/><circle cx="22" cy="39" r="2"/><circle cx="42" cy="39" r="2"/></svg>',
+  last:
+    '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="32" cy="32" r="22"/><path d="M32 18v14l9 6"/></svg>',
+};
+
+/** @type {Array<{ id: string, label: string, kicker: string, desc: string, isLast: boolean }>} */
+let destinations = [];
+let active = 0;
+let selectionLocked = false;
+/** @type {HTMLButtonElement[]} */
+let cards = [];
+let wheelLock = 0;
+
+/** @param {string} raw */
 function parseDetail(raw) {
   if (typeof raw === "string") {
     try {
@@ -27,155 +57,200 @@ function parseDetail(raw) {
   return raw && typeof raw === "object" ? raw : null;
 }
 
-/**
- * @param {string} type
- * @returns {string}
- */
-function getIconSvg(type) {
-  const icons = {
-    castle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V10"/><path d="M6 10V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v5"/><path d="M6 14h12v8H6z"/></svg>',
-    village: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>',
-    train: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M4 10h16"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg>',
-    last: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>',
-  };
-  return icons[type] || icons.castle;
+/** @param {string} id */
+function iconFor(id) {
+  if (id === "last") return ICONS.last;
+  if (/hogsmeade|village/.test(id)) return ICONS.village;
+  if (/expresso|train|station/.test(id)) return ICONS.train;
+  return ICONS.castle;
 }
 
 /**
- * Determina o tipo de ícone baseado no ID do local
+ * Procura a imagem do destino (jpg e png) e aplica no card; sem nenhuma, usa o icone.
+ * @param {HTMLElement} art
  * @param {string} id
- * @returns {string}
  */
-function getIconType(id) {
-  if (id === "last") return "last";
-  if (id.includes("hogwarts") || id.includes("castle")) return "castle";
-  if (id.includes("hogsmeade") || id.includes("village")) return "village";
-  if (id.includes("expresso") || id.includes("train")) return "train";
-  return "castle";
-}
-
-/**
- * @param {Object} location
- * @param {number} index
- * @returns {HTMLButtonElement}
- */
-function createOptionElement(location, index) {
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "spawn-option" + (location.id === "last" ? " is-last" : "");
-  btn.dataset.locationId = location.id;
-  btn.setAttribute("aria-label", `Spawn em ${location.label}`);
-
-  const iconType = getIconType(location.id);
-  btn.innerHTML = `
-    <div class="spawn-option-icon" aria-hidden="true">${getIconSvg(iconType)}</div>
-    <div class="spawn-option-label">${escapeHtml(location.label)}</div>
-    <div class="spawn-option-desc">${getDescription(location.id)}</div>
-    <div class="spawn-option-coords">X: ${location.x}  Y: ${location.y}  Z: ${location.z}</div>
-  `;
-
-  btn.addEventListener("click", () => selectLocation(location.id));
-  btn.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      selectLocation(location.id);
+function loadArt(art, id) {
+  const ids = id === "last" ? ["last", "hogwarts"] : [id];
+  const candidates = ids.flatMap((name) => [`img/${name}.jpg`, `img/${name}.png`]);
+  const tryNext = (index) => {
+    if (index >= candidates.length) {
+      art.classList.add("is-fallback");
+      art.innerHTML = iconFor(id);
+      return;
     }
-  });
-
-  return btn;
-}
-
-/**
- * @param {string} id
- * @returns {string}
- */
-function getDescription(id) {
-  const descriptions = {
-    hogwarts: "O majestoso castelo da Escola de Magia e Bruxaria",
-    hogsmeade: "A única vila totalmente bruxa da Grã-Bretanha",
-    expresso: "A estação do Expresso de Hogwarts em King's Cross",
-    last: "Retorne exatamente onde você estava ao sair",
+    const img = new Image();
+    img.onload = () => {
+      art.style.backgroundImage = `url("${candidates[index]}")`;
+    };
+    img.onerror = () => tryNext(index + 1);
+    img.src = candidates[index];
   };
-  return descriptions[id] || "Local de spawn disponível";
+  tryNext(0);
 }
 
-/**
- * @param {string} text
- * @returns {string}
- */
-function escapeHtml(text) {
-  const div = document.createElement("div");
-  div.textContent = text;
-  return div.innerHTML;
+/** @param {{ id: string, label: string, kicker: string, desc: string, isLast: boolean }} dest @param {number} index */
+function createCard(dest, index) {
+  const card = document.createElement("button");
+  card.type = "button";
+  card.className = "card";
+  card.setAttribute("aria-label", dest.label);
+
+  const art = document.createElement("div");
+  art.className = "card-art";
+  loadArt(art, dest.id);
+
+  const shade = document.createElement("div");
+  shade.className = "card-shade";
+
+  const text = document.createElement("div");
+  text.className = "card-text";
+  const kicker = document.createElement("div");
+  kicker.className = "card-kicker";
+  kicker.textContent = dest.kicker;
+  const title = document.createElement("div");
+  title.className = "card-title";
+  title.textContent = dest.label;
+  const desc = document.createElement("div");
+  desc.className = "card-desc";
+  desc.textContent = dest.desc;
+  text.append(kicker, title, desc);
+
+  card.append(art, shade, text);
+  if (dest.isLast) {
+    const ribbon = document.createElement("div");
+    ribbon.className = "ribbon";
+    ribbon.textContent = "Continuar";
+    card.append(ribbon);
+  }
+
+  card.addEventListener("click", () => {
+    if (index === active) travel();
+    else setActive(index);
+  });
+  return card;
 }
 
-/**
- * @param {string} locationId
- */
-function selectLocation(locationId) {
-  // Evita clique duplo: a escolha só pode ser enviada uma vez.
-  if (selectionLocked) return;
+/** Posiciona os cards em leque a partir do ativo. */
+function layout() {
+  const width = cards[0] ? cards[0].offsetWidth : 200;
+  cards.forEach((card, index) => {
+    const d = index - active;
+    const dist = Math.abs(d);
+    const side = Math.sign(d);
+    const x = side * (dist === 0 ? 0 : width * (0.62 + (dist - 1) * 0.5));
+    const scale = 1 - Math.min(dist, 3) * 0.12;
+    const rotate = -side * Math.min(dist, 2) * 16;
+    card.style.transform = `translateX(${x}px) translateZ(${-dist * 60}px) rotateY(${rotate}deg) scale(${scale})`;
+    card.style.zIndex = String(20 - dist);
+    card.style.opacity = dist > 2 ? "0" : dist === 2 ? "0.55" : dist === 1 ? "0.85" : "1";
+    card.style.filter = dist === 0 ? "none" : `brightness(${dist === 1 ? 0.62 : 0.42}) saturate(0.8)`;
+    card.style.pointerEvents = dist > 2 ? "none" : "auto";
+    card.classList.toggle("is-active", dist === 0);
+    card.tabIndex = dist === 0 ? 0 : -1;
+  });
+  el.dots.querySelectorAll("span").forEach((dot, index) => dot.classList.toggle("is-active", index === active));
+}
+
+/** @param {number} index */
+function setActive(index) {
+  if (selectionLocked || destinations.length === 0) return;
+  active = Math.max(0, Math.min(destinations.length - 1, index));
+  layout();
+}
+
+function travel() {
+  if (selectionLocked || destinations.length === 0) return;
+  const dest = destinations[active];
   selectionLocked = true;
-  el.options.querySelectorAll("button").forEach((b) => {
-    /** @type {HTMLButtonElement} */ (b).disabled = true;
-  });
+  el.travel.disabled = true;
+  el.travel.textContent = "Viajando...";
 
-  // Usar callEvent - esse é o método padrão do framework fw/ArcaneMP
-  // para comunicação entre a Web View e o cliente.
-  // Outros resources (hcrp-houses, hcrp-escmenu, etc) utilizam o mesmo padrão.
   if (typeof callEvent === "function") {
-    callEvent("hcrp-spawn:select", JSON.stringify({ locationId }));
-    return;
-  }
-  
-  // Fallback: dispatchar evento CustomEvent no window.
-  // Isso serve como alternativa se callEvent não estiver disponível no contexto atual.
-  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
-    try {
-      window.dispatchEvent(new CustomEvent("hcrp-spawn:select", {
-        detail: { locationId },
-        bubbles: true,
-        cancelable: true
-      }));
-    } catch (e) {
-      console.warn("[hcrp-spawn] Falha ao dispatchar evento customizado:", e);
-    }
+    callEvent("hcrp-spawn:select", JSON.stringify({ locationId: dest.id }));
   }
 }
 
-/**
- * @param {Object} data
- */
+/** @param {any} data */
 function showSpawnSelector(data) {
-  currentSpawnData = data;
   selectionLocked = false;
   document.body.classList.remove("is-leaving");
-  el.options.innerHTML = "";
+  el.travel.disabled = false;
+  el.travel.textContent = "Viajar para cá";
 
-  const locations = [];
+  const name = typeof data.characterName === "string" ? data.characterName.trim() : "";
+  el.name.textContent = name;
+  el.entering.hidden = !name;
 
-  // Adiciona última posição primeiro se existir
+  const list = Array.isArray(data.locations)
+    ? data.locations
+        .filter((loc) => loc && typeof loc.id === "string")
+        .map((loc) => ({
+          id: loc.id,
+          label: typeof loc.label === "string" ? loc.label : loc.id,
+          kicker: "Destino",
+          desc: DESCRIPTIONS[loc.id] || "Um novo capítulo começa aqui.",
+          isLast: false,
+        }))
+    : [];
+
+  // A ultima posicao fica no meio do leque, ja escolhida.
+  active = 0;
   if (data.lastPosition) {
-    locations.push(data.lastPosition);
+    const middle = Math.floor(list.length / 2);
+    list.splice(middle, 0, {
+      id: "last",
+      label: "Última posição",
+      kicker: "Continuar",
+      desc: DESCRIPTIONS.last,
+      isLast: true,
+    });
+    active = middle;
+  } else {
+    active = Math.floor((list.length - 1) / 2);
   }
+  destinations = list;
 
-  // Adiciona locais configurados
-  if (Array.isArray(data.locations)) {
-    locations.push(...data.locations);
-  }
+  cards = destinations.map(createCard);
+  el.carousel.replaceChildren(...cards);
+  el.dots.replaceChildren(...destinations.map(() => document.createElement("span")));
+  layout();
 
-  locations.forEach((loc, index) => {
-    const btn = createOptionElement(loc, index);
-    el.options.appendChild(btn);
-  });
-
-  // Mostra o overlay com animação
   requestAnimationFrame(() => {
     el.overlay.classList.add("is-visible");
+    el.travel.focus();
   });
 }
 
-// Escuta eventos da web view
+el.travel.addEventListener("click", travel);
+
+window.addEventListener("keydown", (event) => {
+  if (!el.overlay.classList.contains("is-visible")) return;
+  if (event.key === "ArrowLeft" || event.key === "a" || event.key === "A") {
+    event.preventDefault();
+    setActive(active - 1);
+  } else if (event.key === "ArrowRight" || event.key === "d" || event.key === "D") {
+    event.preventDefault();
+    setActive(active + 1);
+  } else if (event.key === "Enter") {
+    event.preventDefault();
+    travel();
+  }
+});
+
+window.addEventListener(
+  "wheel",
+  (event) => {
+    const now = Date.now();
+    if (now < wheelLock || Math.abs(event.deltaY) + Math.abs(event.deltaX) < 8) return;
+    wheelLock = now + 260;
+    setActive(active + ((event.deltaY || event.deltaX) > 0 ? 1 : -1));
+  },
+  { passive: true }
+);
+
+window.addEventListener("resize", layout);
+
 window.addEventListener("hcrp-spawn:show", (event) => {
   const data = parseDetail(/** @type {CustomEvent} */ (event).detail);
   if (data) showSpawnSelector(data);
@@ -186,7 +261,6 @@ window.addEventListener("hcrp-spawn:leave", () => {
   document.body.classList.add("is-leaving");
 });
 
-// Notifica que a UI está pronta
 if (typeof callEvent === "function") {
   callEvent("hcrp-spawn:ready", null);
 }

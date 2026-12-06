@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Revelação</title>
+    <style>
+      :root { --gold: #d4a843; --gold-light: #f5dea2; --gold-dark: #87611d; --muted: #b9ad92; --text: #f0e6d2; --serif: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif; }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; font-family: "Segoe UI", Arial, sans-serif; color: var(--text); user-select: none; }
+      .box {
+        position: fixed; top: 50%; left: 50%; width: 340px; padding: 24px 24px 20px; text-align: center;
+        transform: translate(-50%, -46%); opacity: 0; transition: opacity 0.45s ease, transform 0.45s ease;
+        background: rgba(14, 12, 9, 0.93); border: 1px solid rgba(212, 168, 67, 0.4);
+        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.65), inset 0 0 40px rgba(212, 168, 67, 0.06);
+      }
+      .box.is-visible { opacity: 1; transform: translate(-50%, -50%); }
+      .box::before, .box::after { content: ""; position: absolute; width: 12px; height: 12px; border: 1px solid var(--gold); }
+      .box::before { top: 4px; left: 4px; border-right: 0; border-bottom: 0; }
+      .box::after { bottom: 4px; right: 4px; border-left: 0; border-top: 0; }
+      .eyebrow { font-size: 8px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--gold); }
+      h1 { margin-top: 6px; font: 700 22px var(--serif); }
+      .divider { margin: 10px auto 14px; width: 60%; height: 1px; background: linear-gradient(90deg, transparent, var(--gold-dark), transparent); }
+      .intro { font-size: 11px; line-height: 1.5; color: var(--muted); margin-bottom: 14px; }
+      .rows { display: grid; gap: 8px; margin-bottom: 16px; }
+      .row { padding: 9px 10px; background: rgba(0, 0, 0, 0.4); border: 1px solid rgba(212, 168, 67, 0.2); }
+      .row .k { font-size: 8px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); }
+      .row .v { margin-top: 4px; font: 700 18px var(--serif); color: var(--gold-light); min-height: 24px; }
+      .row .d { margin-top: 3px; font-size: 10px; color: var(--muted); min-height: 14px; }
+      .row.spin .v { opacity: 0.7; }
+      .cta {
+        width: 100%; padding: 11px 10px; border: 1px solid var(--gold); cursor: pointer;
+        background: linear-gradient(180deg, #e2bd64 0%, #b78a2f 100%);
+        color: #1b1303; font: 700 10px "Segoe UI", Arial, sans-serif; letter-spacing: 0.14em; text-transform: uppercase;
+      }
+      .cta:hover { filter: brightness(1.1); }
+      .cta:disabled { filter: grayscale(0.6) brightness(0.7); cursor: default; }
+    </style>
+  </head>
+  <body>
+    <div class="box" id="box">
+      <div class="eyebrow">Registro Mágico</div>
+      <h1>Revelação do Destino</h1>
+      <div class="divider"></div>
+      <p class="intro" id="intro">O sangue e o dom de todo bruxo(a) são revelados uma única vez. Sorteie para descobrir o seu.</p>
+      <div class="rows">
+        <div class="row" id="rowBloodline"><div class="k">Linhagem</div><div class="v" id="bloodline">?</div></div>
+        <div class="row" id="rowTalent"><div class="k">Talento</div><div class="v" id="talent">?</div><div class="d" id="talentDesc"></div></div>
+      </div>
+      <button type="button" class="cta" id="action">Sortear</button>
+    </div>
+
+    <script>
+      // So para o efeito visual enquanto o servidor sorteia; o resultado real vem dele.
+      var BLOODLINES = ["Sangue-puro", "Mestiço", "Nascido-trouxa"];
+      var TALENTS = ["Não-verbal", "Duelista nato", "Dedo verde", "Mãos firmes", "Voo natural", "Mente fechada", "Memória eidética"];
+      var SPIN_MIN_MS = 1500;
+      var $ = function (id) { return document.getElementById(id); };
+      var state = "idle"; // idle | spinning | done
+      var spinTimer = null, spinStart = 0, result = null;
+
+      function parse(raw) {
+        if (typeof raw === "string") { try { return JSON.parse(raw); } catch (e) { return null; } }
+        return raw && typeof raw === "object" ? raw : null;
+      }
+      function pick(list) { return list[Math.floor(Math.random() * list.length)]; }
+
+      function finish() {
+        clearInterval(spinTimer);
+        spinTimer = null;
+        $("rowBloodline").classList.remove("spin");
+        $("rowTalent").classList.remove("spin");
+        $("bloodline").textContent = result.bloodline;
+        $("talent").textContent = result.talent.label;
+        $("talentDesc").textContent = result.talent.description;
+        $("intro").textContent = "Seu destino foi revelado. Ele ficará registrado no seu Registro Mágico.";
+        state = "done";
+        $("action").disabled = false;
+        $("action").textContent = "Continuar";
+      }
+
+      function maybeFinish() {
+        if (state !== "spinning" || !result) return;
+        var wait = SPIN_MIN_MS - (Date.now() - spinStart);
+        if (wait > 0) setTimeout(maybeFinish, wait); else finish();
+      }
+
+      $("action").addEventListener("click", function () {
+        if (state === "idle") {
+          state = "spinning";
+          spinStart = Date.now();
+          $("action").disabled = true;
+          $("action").textContent = "Sorteando...";
+          $("rowBloodline").classList.add("spin");
+          $("rowTalent").classList.add("spin");
+          spinTimer = setInterval(function () {
+            $("bloodline").textContent = pick(BLOODLINES);
+            $("talent").textContent = pick(TALENTS);
+          }, 90);
+          if (typeof callEvent === "function") callEvent("hcrp-character:reveal", null);
+        } else if (state === "done") {
+          $("action").disabled = true;
+          if (typeof callEvent === "function") callEvent("hcrp-character:popup-close", null);
+        }
+      });
+
+      window.addEventListener("hcrp-character:popup-show", function () {
+        requestAnimationFrame(function () { $("box").classList.add("is-visible"); });
+      });
+      window.addEventListener("hcrp-character:popup-result", function (event) {
+        var data = parse(event.detail);
+        if (!data) return;
+        result = data;
+        maybeFinish();
+      });
+      if (typeof callEvent === "function") callEvent("hcrp-character:popup-ready", null);
+    </script>
+  </body>
+</html>

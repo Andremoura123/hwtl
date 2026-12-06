@@ -6,6 +6,9 @@
     <title>Menu - Hogwarts RP</title>
     <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="academy.css" />
+    <link rel="stylesheet" href="spellbook.css" />
+    <link rel="stylesheet" href="notice.css" />
+    <link rel="stylesheet" href="professor.css" />
   </head>
   <body class="is-loading">
     <div class="backdrop" aria-hidden="true"></div>
@@ -127,9 +130,14 @@
         <main class="stage">
           <header class="topbar academy-topbar">
             <button class="back" id="academyBack" type="button"><span aria-hidden="true">&#8249;</span> Voltar ao menu</button>
-            <div class="academy-heading">
-              <h2>Academia de Hogwarts</h2>
-              <p>Painel do professor e do aluno</p>
+            <div class="academy-heading has-icon">
+              <span class="academy-heading-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M4 4h16v4H4z" fill="currentColor" opacity=".9"/><path d="M6 10h12l-1.4 9.4a1 1 0 0 1-1 .6H8.4a1 1 0 0 1-1-.6z" fill="currentColor"/><path d="M9.5 13.5 12 16l3-3.8" fill="none" stroke="#1b1812" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+              <div>
+                <h2>Academia de Hogwarts</h2>
+                <p>Painel do professor e do aluno</p>
+              </div>
             </div>
             <div class="purse" title="Matr&iacute;cula">
               <span class="purse-icon academy-purse-icon" aria-hidden="true">
@@ -138,9 +146,57 @@
               <span class="purse-label">Matr&iacute;cula</span>
               <strong class="purse-value" id="academyMatricula">N&ordm; -----</strong>
             </div>
+            <button class="academy-close" id="academyClose" type="button" aria-label="Fechar" title="Fechar">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </button>
           </header>
 
           <section class="academy-main" id="academyMain"></section>
+
+          <footer class="stage-foot">
+            <span class="foot-note">Esc fecha</span>
+          </footer>
+        </main>
+      </div>
+    </div>
+
+    <!-- Magias: mesma janela da Academia (mesmo quadro, classes e proporcoes). -->
+    <div class="academy spellbook" id="spellbook" role="dialog" aria-label="Magias" hidden>
+      <div class="escmenu academy-frame">
+        <div class="scrim" aria-hidden="true"></div>
+
+        <aside class="sidebar" aria-label="Categorias de magias">
+          <div class="sidebar-frame" aria-hidden="true"></div>
+          <header class="sidebar-head">
+            <h1 class="brand academy-brand">MAGIAS</h1>
+            <div class="brand-rule" aria-hidden="true"><i></i><b>&#9670;</b><i></i></div>
+          </header>
+
+          <nav class="nav academy-nav" id="spellbookNav" aria-label="Magias"></nav>
+
+          <footer class="sidebar-foot academy-side-foot">
+            <strong id="spellbookFootName">&mdash;</strong>
+            <span id="spellbookFootRole">&mdash;</span>
+          </footer>
+        </aside>
+
+        <main class="stage">
+          <header class="topbar academy-topbar">
+            <button class="back" id="spellbookBack" type="button"><span aria-hidden="true">&#8249;</span> Voltar ao menu</button>
+            <div class="academy-heading">
+              <h2>Magias</h2>
+              <p id="spellbookSub">Magias aprendidas e atalhos 1 a 4</p>
+            </div>
+            <div class="purse" title="Conjunto ativo">
+              <span class="purse-icon academy-purse-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M3.5 20.5 14.5 9.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/><path d="m17.5 2.5.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9z" fill="currentColor"/></svg>
+              </span>
+              <span class="purse-label">Conjunto ativo</span>
+              <strong class="purse-value" id="spellbookCount">F1</strong>
+            </div>
+          </header>
+
+          <section class="academy-main" id="spellbookMain"></section>
 
           <footer class="stage-foot">
             <span class="foot-note">Esc fecha</span>

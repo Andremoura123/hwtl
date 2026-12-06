@@ -7,6 +7,7 @@
     "serverScripts": ["server/main.js"],
     "clientScripts": ["client/main.js"],
     "files": ["ui/**"],
+    "exports": ["spells"],
     "resourceDependencies": ["hcrp-core", "hcrp-economy"],
     "errorBehavior": "stop"
   }

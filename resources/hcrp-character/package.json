@@ -1,0 +1,10 @@
+{
+  "name": "hcrp-character",
+  "version": "1.0.0",
+  "description": "Criacao e selecao de personagem do Hogwarts RP",
+  "mafiahub": {
+    "clientScripts": ["client/main.js"],
+    "files": ["ui/**"],
+    "resourceDependencies": ["hcrp-core"]
+  }
+}

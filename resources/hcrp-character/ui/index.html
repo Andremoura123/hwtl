@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hogwarts RP - Personagem</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="screen" id="screen" aria-hidden="true">
+      <header class="screen-title">
+        <span class="screen-eyebrow">PERSONAGEM</span>
+        <h1 id="screenTitle"></h1>
+      </header>
+
+      <!-- Jogador novo: criacao -->
+      <aside class="panel" id="createPanel" hidden>
+        <div class="panel-head">
+          <span class="panel-eyebrow">Registro Mágico</span>
+          <h2>Novo Bruxo(a)</h2>
+          <div class="panel-divider"><i></i></div>
+        </div>
+
+        <div class="names">
+          <label>
+            <span>Nome</span>
+            <input id="firstName" type="text" maxlength="16" autocomplete="off" spellcheck="false" />
+          </label>
+          <label>
+            <span>Sobrenome</span>
+            <input id="lastName" type="text" maxlength="16" autocomplete="off" spellcheck="false" />
+          </label>
+        </div>
+
+        <div class="options" id="options"></div>
+
+        <div class="rotate" aria-label="Girar personagem">
+          <button type="button" class="rot" id="rotLeft" aria-label="Girar para a esquerda">&#8630;</button>
+          <button type="button" class="rot" id="zoomOut" aria-label="Afastar">&minus;</button>
+          <button type="button" class="rot" id="zoomIn" aria-label="Aproximar">+</button>
+          <button type="button" class="rot" id="rotRight" aria-label="Girar para a direita">&#8631;</button>
+        </div>
+
+        <p class="form-error" id="formError" role="alert"></p>
+        <button type="button" class="cta" id="createBtn">Criar Personagem</button>
+      </aside>
+
+      <!-- Jogador antigo: selecao -->
+      <aside class="panel" id="selectPanel" hidden>
+        <div class="panel-head">
+          <span class="panel-eyebrow" id="regNumber"></span>
+          <h2 id="charName"></h2>
+          <div class="panel-divider"><i></i></div>
+        </div>
+
+        <ul class="stats" id="stats"></ul>
+
+        <button type="button" class="cta" id="continueBtn">Voltar ao Mundo Bruxo</button>
+      </aside>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>

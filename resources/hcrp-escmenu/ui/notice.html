@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Aviso de Hogwarts</title>
+    <link rel="stylesheet" href="notice.css" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: transparent;
+        overflow: hidden;
+        pointer-events: none;
+      }
+      /*
+       * Canto superior direito, logo abaixo do bloco da HUD (relogio, data,
+       * estudantes e necessidades do hcrp-hud), alinhado a mesma margem direita.
+       */
+      .hw-notice-host {
+        position: fixed;
+        top: clamp(150px, 16vh, 220px);
+        right: clamp(18px, 1.8vw, 30px);
+        opacity: 0;
+        transform: translateX(28px);
+        transition: opacity 0.35s ease, transform 0.35s ease;
+      }
+      .hw-notice-host.is-visible {
+        opacity: 1;
+        transform: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="hw-notice-host" id="host"></div>
+    <script src="notice.js"></script>
+  </body>
+</html>
