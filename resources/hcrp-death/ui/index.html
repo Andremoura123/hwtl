@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hogwarts RP - Inconsciente</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="death" id="death">
+      <div class="vignette" aria-hidden="true"></div>
+      <div class="motes" aria-hidden="true"></div>
+
+      <main class="panel" role="dialog" aria-modal="true" aria-labelledby="deathTitle">
+        <p class="eyebrow">Você está inconsciente</p>
+        <h1 id="deathTitle">Você caiu</h1>
+        <div class="rule" aria-hidden="true"><span></span><i></i><span></span></div>
+        <p class="lead">Sua visão escurece. Alguém pode vir em seu socorro&hellip; ou você pode desistir e despertar em outro lugar.</p>
+
+        <section class="timer" aria-live="polite">
+          <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+            <circle class="ring-track" cx="60" cy="60" r="52"></circle>
+            <circle class="ring-fill" id="ringFill" cx="60" cy="60" r="52"></circle>
+          </svg>
+          <div class="timer-text">
+            <strong id="timerValue">3:00</strong>
+            <span id="timerLabel">para poder desistir</span>
+          </div>
+        </section>
+
+        <p class="status" id="status" role="status"></p>
+
+        <div class="actions">
+          <button type="button" class="btn btn-medic" id="btnMedic">
+            <span class="btn-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z" /></svg>
+            </span>
+            <span class="btn-text">
+              <b id="medicTitle">Chamar medbruxo</b>
+              <small id="medicSub">Pedir socorro a quem estiver de plantão</small>
+            </span>
+          </button>
+
+          <button type="button" class="btn btn-pay" id="btnPay" hidden>
+            <span class="btn-icon coin" aria-hidden="true">G</span>
+            <span class="btn-text">
+              <b id="payTitle">Recuperar-se aqui</b>
+              <small id="paySub">Nenhum medbruxo online</small>
+            </span>
+          </button>
+
+          <button type="button" class="btn btn-giveup" id="btnGiveUp" disabled>
+            <span class="btn-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 1 7 7c0 3-2 5-3 6v3H8v-3c-1-1-3-3-3-6a7 7 0 0 1 7-7zm-3 18h6v2H9z" /></svg>
+            </span>
+            <span class="btn-text">
+              <b>Desistir</b>
+              <small id="giveUpSub">Disponível em 3:00</small>
+            </span>
+          </button>
+        </div>
+
+        <p class="foot">Chat, comandos, voz e menus ficam bloqueados enquanto você estiver caído.</p>
+      </main>
+
+      <div class="confirm" id="confirm" hidden>
+        <div class="confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle">
+          <h2 id="confirmTitle">Desistir?</h2>
+          <p id="confirmText">
+            Todos os seus itens ficarão num baú no chão, onde você caiu, e qualquer bruxo poderá pegá-los. Seus galeões ficam com você.
+          </p>
+          <div class="confirm-actions">
+            <button type="button" class="btn-plain" id="confirmCancel">Continuar caído</button>
+            <button type="button" class="btn-danger" id="confirmOk">Desistir e escolher onde despertar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>

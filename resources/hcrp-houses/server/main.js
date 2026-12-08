@@ -16,8 +16,7 @@
  *   - a casa so e gravada no fim, pelo servidor (core.setHouse);
  *   - desconectar, levantar ou ficar parado demais encerra sem casa.
  *
- * A posicao da cadeira e definida no jogo com /cadeira definir (admin ou
- * Diretor) e fica salva em data/hogwarts-rp/sorting-chair.json.
+ * A posicao da cadeira fica salva em data/hogwarts-rp/sorting-chair.json.
  */
 
 const fs = require("fs");
@@ -103,201 +102,201 @@ const QUESTIONS_PER_CEREMONY = 6;
 /** @type {Question[]} */
 const QUESTIONS = [
   {
-    id: "desconhecido",
-    trait: "coragem",
-    text: "Diga-me... quando você se depara com algo desconhecido e perigoso... como costuma agir?",
+    id: "irrita",
+    trait: "valores",
+    text: "O que mais te irrita numa pessoa?",
     answers: [
-      { text: "Enfrento o desafio sem hesitar, mesmo diante dos riscos.", w: { G: 3 } },
-      { text: "Procuro ajudar aqueles que estão comigo antes de qualquer coisa.", w: { H: 3 } },
-      { text: "Analiso cuidadosamente a situação antes de tomar uma decisão.", w: { R: 3 } },
-      { text: "Procuro uma maneira inteligente de transformar a situação em uma oportunidade.", w: { S: 3 } },
+      { text: "Covardia.", w: { G: 3 } },
+      { text: "Egoísmo.", w: { H: 3 } },
+      { text: "Ignorância.", w: { R: 3 } },
+      { text: "Fraqueza.", w: { S: 3 } },
     ],
   },
   {
-    id: "amigo-regra",
-    trait: "lealdade",
-    text: "Um amigo seu quebrou uma regra da escola... e um professor pergunta se você sabe quem foi. O que você faz?",
+    id: "medo",
+    trait: "medo",
+    text: "Qual é o seu maior medo?",
     answers: [
-      { text: "Fico ao lado do meu amigo, mas o convenço a contar a verdade por conta própria.", w: { H: 3, G: 1 } },
-      { text: "Assumo a culpa junto com ele. Não deixo um amigo enfrentar isso sozinho.", w: { G: 3, H: 1 } },
-      { text: "Pergunto ao professor por que a regra existe antes de dizer qualquer coisa.", w: { R: 3 } },
-      { text: "Fico em silêncio. Um segredo guardado hoje pode valer muito amanhã.", w: { S: 3 } },
+      { text: "Fugir quando importa.", w: { G: 3 } },
+      { text: "Ficar sozinho.", w: { H: 3 } },
+      { text: "Ficar sem respostas.", w: { R: 3 } },
+      { text: "Ser um ninguém.", w: { S: 3 } },
     ],
   },
   {
-    id: "bolsa",
-    trait: "honestidade",
-    text: "Você encontra uma bolsa cheia de galeões no corredor... e ninguém está olhando. O que você faz?",
+    id: "elogio",
+    trait: "orgulho",
+    text: "Qual elogio mais te deixaria orgulhoso?",
     answers: [
-      { text: "Levo direto para a sala dos professores, sem pensar duas vezes.", w: { H: 3 } },
-      { text: "Procuro o dono pessoalmente, nem que precise atravessar o castelo inteiro.", w: { G: 2, H: 1 } },
-      { text: "Examino a bolsa em busca de pistas sobre quem é o dono.", w: { R: 3 } },
-      { text: "Devolvo, mas faço questão de que o dono saiba quem a encontrou.", w: { S: 3 } },
+      { text: "\"Você é corajoso.\"", w: { G: 3 } },
+      { text: "\"Posso contar com você.\"", w: { H: 3 } },
+      { text: "\"Você é brilhante.\"", w: { R: 3 } },
+      { text: "\"Você chegou longe.\"", w: { S: 3 } },
     ],
   },
   {
-    id: "presente",
-    trait: "inteligência",
-    text: "Se pudesse escolher apenas um destes presentes... qual deles levaria?",
+    id: "decidir",
+    trait: "decisão",
+    text: "Na hora de decidir, você segue...",
     answers: [
-      { text: "Um livro que responde a qualquer pergunta feita a ele.", w: { R: 3 } },
-      { text: "Uma espada que só aparece para quem tem coragem de verdade.", w: { G: 3 } },
-      { text: "Um caldeirão que nunca deixa faltar comida para quem precisa.", w: { H: 3 } },
-      { text: "Um anel que faz qualquer pessoa ouvir com atenção o que você diz.", w: { S: 3 } },
+      { text: "O instinto.", w: { G: 3 } },
+      { text: "O que é justo.", w: { H: 3 } },
+      { text: "A lógica.", w: { R: 3 } },
+      { text: "O que me favorece.", w: { S: 3 } },
     ],
   },
   {
-    id: "aula-vazia",
-    trait: "criatividade",
-    text: "O professor saiu da sala por um instante... e a aula parou. O que você faz?",
+    id: "grupo",
+    trait: "liderança",
+    text: "Num grupo, quem é você?",
     answers: [
-      { text: "Invento uma variação do feitiço da aula só para ver o que acontece.", w: { R: 2, G: 1 } },
-      { text: "Desafio alguém para um pequeno duelo amistoso antes que ele volte.", w: { G: 3 } },
-      { text: "Ajudo o colega que estava com dificuldade na lição.", w: { H: 3 } },
-      { text: "Converso com os alunos que podem me ser úteis no futuro.", w: { S: 3 } },
+      { text: "Quem vai na frente.", w: { G: 3 } },
+      { text: "Quem mantém todos unidos.", w: { H: 3 } },
+      { text: "Quem tem as ideias.", w: { R: 3 } },
+      { text: "Quem dá as ordens.", w: { S: 3 } },
     ],
   },
   {
-    id: "lembrado",
+    id: "derrota",
+    trait: "persistência",
+    text: "Como você lida com uma derrota?",
+    answers: [
+      { text: "Tento de novo, na hora.", w: { G: 3 } },
+      { text: "Aceito e sigo em frente.", w: { H: 3 } },
+      { text: "Descubro onde errei.", w: { R: 3 } },
+      { text: "Nunca esqueço.", w: { S: 3 } },
+    ],
+  },
+  {
+    id: "regras",
+    trait: "regras",
+    text: "Para você, regras existem para...",
+    answers: [
+      { text: "Serem desafiadas.", w: { G: 3 } },
+      { text: "Proteger todo mundo.", w: { H: 3 } },
+      { text: "Serem entendidas.", w: { R: 3 } },
+      { text: "Serem contornadas.", w: { S: 3 } },
+    ],
+  },
+  {
+    id: "sucesso",
     trait: "ambição",
-    text: "Daqui a vinte anos... como você gostaria de ser lembrado?",
+    text: "O que é sucesso para você?",
     answers: [
-      { text: "Como alguém que chegou ao topo e mudou o mundo bruxo.", w: { S: 3 } },
-      { text: "Como a mente que descobriu algo que ninguém imaginava.", w: { R: 3 } },
-      { text: "Como quem enfrentou o perigo quando todos os outros fugiram.", w: { G: 3 } },
-      { text: "Como alguém em quem todos podiam confiar.", w: { H: 3 } },
+      { text: "Um grande feito.", w: { G: 3 } },
+      { text: "Gente querida por perto.", w: { H: 3 } },
+      { text: "Saber mais que ontem.", w: { R: 3 } },
+      { text: "Poder e influência.", w: { S: 3 } },
     ],
   },
   {
-    id: "secao-restrita",
-    trait: "astúcia",
-    text: "Você precisa entrar na Seção Restrita da biblioteca... Hmm, proibido, não é? Como você faz?",
+    id: "dia-livre",
+    trait: "interesses",
+    text: "Num dia livre, você prefere...",
     answers: [
-      { text: "Convenço um monitor de que tenho autorização. Palavras abrem portas.", w: { S: 3 } },
-      { text: "Vou à noite, sozinho, e encaro as consequências se for pego.", w: { G: 3 } },
-      { text: "Estudo os horários e os feitiços de proteção até achar uma brecha.", w: { R: 3 } },
-      { text: "Peço permissão a um professor e explico honestamente por que preciso.", w: { H: 3 } },
+      { text: "Explorar o proibido.", w: { G: 3 } },
+      { text: "Estar com os amigos.", w: { H: 3 } },
+      { text: "Aprender algo novo.", w: { R: 3 } },
+      { text: "Fazer contatos úteis.", w: { S: 3 } },
     ],
   },
   {
-    id: "porta-trancada",
-    trait: "curiosidade",
-    text: "Um barulho estranho... vindo de uma porta trancada no terceiro andar. E agora?",
+    id: "defeito",
+    trait: "defeito",
+    text: "Qual é o seu maior defeito?",
     answers: [
-      { text: "Anoto tudo e pesquiso nos livros o que poderia haver lá dentro.", w: { R: 3 } },
-      { text: "Abro a porta. Quero ver com os meus próprios olhos.", w: { G: 3 } },
-      { text: "Chamo meus amigos. Se for perigoso, ninguém deve ir sozinho.", w: { H: 3 } },
-      { text: "Descubro quem tem a chave. Quem guarda segredos costuma ter poder.", w: { S: 3 } },
+      { text: "Agir sem pensar.", w: { G: 3 } },
+      { text: "Confiar demais.", w: { H: 3 } },
+      { text: "Pensar demais.", w: { R: 3 } },
+      { text: "Querer sempre mais.", w: { S: 3 } },
     ],
   },
   {
-    id: "trabalho-grupo",
-    trait: "liderança",
-    text: "Seu grupo precisa terminar um trabalho difícil... e ninguém se entende. O que você faz?",
+    id: "risco",
+    trait: "coragem",
+    text: "Diante de um risco, você...",
     answers: [
-      { text: "Assumo o comando e divido as tarefas pelo talento de cada um.", w: { S: 3 } },
-      { text: "Escuto cada um e garanto que todos tenham voz e uma parte justa.", w: { H: 3 } },
-      { text: "Proponho um plano bem pensado e mostro por que ele vai funcionar.", w: { R: 3 } },
-      { text: "Pego a parte mais difícil para mim e dou o exemplo.", w: { G: 3 } },
+      { text: "Vai em frente.", w: { G: 3 } },
+      { text: "Protege quem está junto.", w: { H: 3, G: 1 } },
+      { text: "Calcula as chances.", w: { R: 3 } },
+      { text: "Só arrisca se valer a pena.", w: { S: 3 } },
     ],
   },
   {
-    id: "falha",
-    trait: "determinação",
-    text: "Você errou um feitiço... na frente da turma inteira! Como reage?",
-    answers: [
-      { text: "Tento de novo na mesma hora, sem me importar com os risos.", w: { G: 3 } },
-      { text: "Treino com paciência, todas as noites, até conseguir.", w: { H: 3 } },
-      { text: "Estudo onde errei: a pronúncia, o movimento, a teoria.", w: { R: 3 } },
-      { text: "Treino escondido e volto para impressionar quem riu de mim.", w: { S: 3 } },
-    ],
-  },
-  {
-    id: "valentao",
-    trait: "justiça",
-    text: "Um aluno mais velho está implicando com um calouro no pátio... O que você faz?",
-    answers: [
-      { text: "Me coloco entre os dois, não importa o tamanho dele.", w: { G: 3 } },
-      { text: "Fico ao lado do calouro e chamo um professor.", w: { H: 3 } },
-      { text: "Descubro algo sobre o valentão que o faça pensar duas vezes.", w: { S: 3 } },
-      { text: "Crio uma distração esperta que acaba com a situação sem briga.", w: { R: 3 } },
-    ],
-  },
-  {
-    id: "magia-favorita",
-    trait: "dedicação",
-    text: "Diga-me... que tipo de magia mais atrai você?",
-    answers: [
-      { text: "Herbologia e criaturas: coisas que crescem com cuidado e dedicação.", w: { H: 3 } },
-      { text: "Feitiços antigos e runas que quase ninguém entende.", w: { R: 3 } },
-      { text: "Defesa Contra as Artes das Trevas, para proteger quem eu amo.", w: { G: 3 } },
-      { text: "Poções poderosas, que dão vantagem a quem sabe usá-las.", w: { S: 3 } },
-    ],
-  },
-  {
-    id: "pior-destino",
-    trait: "bravura",
-    text: "Agora pense bem... qual destes destinos seria o pior para você?",
-    answers: [
-      { text: "Ser lembrado como um covarde.", w: { G: 3 } },
-      { text: "Ser esquecido pelos meus amigos.", w: { H: 3 } },
-      { text: "Passar a vida sem aprender nada de novo.", w: { R: 3 } },
-      { text: "Ser comum. Só mais um na multidão.", w: { S: 3 } },
-    ],
-  },
-  {
-    id: "trilhas",
-    trait: "ousadia",
-    text: "Na floresta... a trilha se divide em quatro caminhos. Qual deles você segue?",
-    answers: [
-      { text: "A trilha escura, de onde vem um rugido distante.", w: { G: 3 } },
-      { text: "A trilha ensolarada, onde alguém pede ajuda.", w: { H: 3 } },
-      { text: "A trilha coberta de símbolos que eu ainda não sei ler.", w: { R: 3 } },
-      { text: "A trilha que leva ao castelo de um bruxo poderoso.", w: { S: 3 } },
-    ],
-  },
-  {
-    id: "competicao",
-    trait: "astúcia",
-    text: "Você pode vencer uma competição usando uma regra... de um jeito que ninguém pensou. O que você faz?",
-    answers: [
-      { text: "Uso, é claro. Regras existem para quem sabe lê-las.", w: { S: 3 } },
-      { text: "Não uso. Uma vitória que não é justa não vale nada.", w: { H: 3 } },
-      { text: "Mostro a falha aos juízes. Encontrá-la já é uma vitória.", w: { R: 2, H: 1 } },
-      { text: "Prefiro vencer de frente, com o meu próprio esforço.", w: { G: 3 } },
-    ],
-  },
-  {
-    id: "valor-amigo",
+    id: "briga",
     trait: "lealdade",
-    text: "E nos seus amigos... o que você mais valoriza?",
+    text: "Dois amigos brigaram. Você...",
     answers: [
-      { text: "Lealdade, em qualquer situação.", w: { H: 3 } },
-      { text: "Coragem para me dizer a verdade, mesmo quando dói.", w: { G: 2, H: 1 } },
-      { text: "Uma boa conversa e ideias interessantes.", w: { R: 3 } },
-      { text: "Ambição. Gosto de quem quer chegar longe comigo.", w: { S: 3 } },
+      { text: "Defende quem foi injustiçado.", w: { G: 3, H: 1 } },
+      { text: "Tenta fazer as pazes.", w: { H: 3 } },
+      { text: "Ouve os dois lados.", w: { R: 3 } },
+      { text: "Fica fora. Não é problema seu.", w: { S: 3 } },
     ],
   },
   {
-    id: "dom",
-    trait: "sabedoria",
-    text: "Um objeto mágico, muito antigo, oferece a você um único dom... Qual deles você aceita?",
+    id: "admira",
+    trait: "inspiração",
+    text: "Quem você mais admira?",
     answers: [
-      { text: "Influência sobre as pessoas ao meu redor.", w: { S: 3 } },
-      { text: "Sabedoria para compreender qualquer magia.", w: { R: 3 } },
-      { text: "Força para proteger os indefesos.", w: { G: 3 } },
-      { text: "O poder de curar qualquer ferida.", w: { H: 3 } },
+      { text: "Quem enfrenta o impossível.", w: { G: 3 } },
+      { text: "Quem nunca abandona ninguém.", w: { H: 3 } },
+      { text: "Quem sabe de tudo.", w: { R: 3 } },
+      { text: "Quem chegou ao topo.", w: { S: 3 } },
     ],
   },
   {
-    id: "monitor",
-    trait: "liderança",
-    text: "Você foi escolhido monitor! Qual é a primeira coisa que você faz?",
+    id: "poder",
+    trait: "poder",
+    text: "Se tivesse muito poder, você...",
     answers: [
-      { text: "Uso a posição para conquistar o respeito de todos.", w: { S: 3 } },
-      { text: "Garanto que os calouros se sintam acolhidos.", w: { H: 3 } },
-      { text: "Leio o regulamento inteiro: quero saber exatamente o que posso fazer.", w: { R: 3 } },
-      { text: "Faço a ronda nos lugares mais perigosos do castelo.", w: { G: 3 } },
+      { text: "Lutaria contra injustiças.", w: { G: 3 } },
+      { text: "Cuidaria de todos.", w: { H: 3 } },
+      { text: "Descobriria os segredos da magia.", w: { R: 3 } },
+      { text: "Conquistaria ainda mais.", w: { S: 3 } },
+    ],
+  },
+  {
+    id: "palavra",
+    trait: "essência",
+    text: "Uma palavra que te define.",
+    answers: [
+      { text: "Ousado.", w: { G: 3 } },
+      { text: "Leal.", w: { H: 3 } },
+      { text: "Curioso.", w: { R: 3 } },
+      { text: "Determinado.", w: { S: 3 } },
+    ],
+  },
+  {
+    id: "critica",
+    trait: "orgulho",
+    text: "Quando te criticam, você...",
+    answers: [
+      { text: "Rebate na hora.", w: { G: 3 } },
+      { text: "Fica chateado, mas perdoa.", w: { H: 3 } },
+      { text: "Avalia se faz sentido.", w: { R: 3 } },
+      { text: "Guarda para depois.", w: { S: 3 } },
+    ],
+  },
+  {
+    id: "dupla",
+    trait: "trabalho",
+    text: "Num trabalho em dupla, você...",
+    answers: [
+      { text: "Pega a parte mais difícil.", w: { G: 3 } },
+      { text: "Divide tudo por igual.", w: { H: 3 } },
+      { text: "Pesquisa além do pedido.", w: { R: 3 } },
+      { text: "Garante a nota máxima.", w: { S: 3 } },
+    ],
+  },
+  {
+    id: "legado",
+    trait: "legado",
+    text: "Como você quer ser lembrado?",
+    answers: [
+      { text: "Como um herói.", w: { G: 3 } },
+      { text: "Como um bom amigo.", w: { H: 3 } },
+      { text: "Como um gênio.", w: { R: 3 } },
+      { text: "Como uma lenda.", w: { S: 3 } },
     ],
   },
 ];
@@ -309,33 +308,33 @@ const QUESTIONS = [
  */
 const TIEBREAKERS = [
   {
-    id: "noite",
-    text: "Hmmm... ainda estou dividido. Diga-me... quando a noite cai sobre Hogwarts, onde o seu coração quer estar?",
+    id: "essencia",
+    text: "Hmmm... ainda estou dividido. Sem pensar: o que você é, no fundo?",
     answers: {
-      G: "No alto da torre, olhando o horizonte e pensando na próxima aventura.",
-      H: "Perto da lareira, rodeado das pessoas que eu amo.",
-      R: "Entre estantes e pergaminhos, descobrindo algo novo.",
-      S: "Às margens do lago, planejando os meus próximos passos.",
+      G: "Destemido.",
+      H: "Fiel.",
+      R: "Sábio.",
+      S: "Ambicioso.",
     },
   },
   {
-    id: "pedido",
-    text: "Você está me deixando em dúvida... Se pudesse pedir uma única coisa ao castelo... o que seria?",
+    id: "escolha",
+    text: "Você está me deixando em dúvida... Só pode ter uma. Qual?",
     answers: {
-      G: "Uma chance de provar o meu valor.",
-      H: "Amigos verdadeiros para a vida inteira.",
-      R: "Acesso a todo o conhecimento guardado aqui.",
-      S: "Um caminho para a grandeza.",
+      G: "Glória.",
+      H: "Amizade.",
+      R: "Sabedoria.",
+      S: "Poder.",
     },
   },
   {
     id: "perder",
-    text: "Interessante... muito interessante. Então responda com o coração... o que você mais teme perder?",
+    text: "Interessante... muito interessante. O que você mais teme perder?",
     answers: {
       G: "A minha honra.",
-      H: "As pessoas que confiam em mim.",
+      H: "Quem confia em mim.",
       R: "A minha curiosidade.",
-      S: "As minhas conquistas.",
+      S: "O que conquistei.",
     },
   },
 ];
@@ -380,6 +379,18 @@ const REACTIONS = {
   ],
 };
 
+/**
+ * Falas ja gravadas que servem depois de qualquer resposta. Entram (nesta
+ * ordem) quando as 3 reacoes da casa ja sairam; nenhuma fala se repete.
+ * @type {Line[]}
+ */
+const EXTRA_REACTIONS = [
+  INTROS[1], // "Ora, ora... ha quanto tempo eu nao sentia uma mente tao inquieta!..."
+  REACTIONS.S[2], // "Voce sabe exatamente o que quer... nao sabe?"
+  INTROS[2], // "Ahh... voce esperou muito por este momento..."
+  INTROS[0], // "Hmmm... mais uma cabeca nova..."
+];
+
 /** O Chapeu pensa em voz alta antes do veredito (uma e sorteada). @type {Line[]} */
 const THINKING = [
   { id: "pensando-1", text: "Hmmm... difícil. Muito difícil... Mas eu já vi o bastante. Sim... agora está claro." },
@@ -419,13 +430,15 @@ const SIT_RANGE_CM = 300;
 const SIT_FLOOR_CM = 250;
 /** Sem resposta por este tempo, a cerimonia termina sem casa. */
 const ANSWER_TIMEOUT_MS = 4 * 60 * 1000;
-/** Tempo maximo da apresentacao da casa antes de liberar a cadeira. */
-const RESULT_HOLD_MS = 25000;
-/** Teste de posicao do Chapeu (/cadeira testar). */
-const HAT_TEST_MS = 20000;
+/**
+ * Rede de seguranca do resultado: so libera a cadeira por tempo se a tela do
+ * jogador nunca avisar o fim. Quem encerra de verdade e o cliente
+ * (hcrp-houses:finish), depois da voz e do brasao. A apresentacao mais longa
+ * (pensando ~15 s + veredito ~12 s + casa ~3 s + brasao ~12 s) passa de 40 s;
+ * com 25 s o servidor cortava a fala do Chapeu no meio.
+ */
+const RESULT_HOLD_MS = 90000;
 const SIT_COOLDOWN_MS = 1500;
-const PROBE_TTL_MS = 15000;
-const PROBE_MAX_DISTANCE_CM = 500;
 const CHAT_AUTHOR = "Chapéu Seletor";
 const CHAT_COLOR = 0xffd700ff;
 const SORTING_CLOSED_MESSAGE = "A seleção está fechada. Aguarde um professor abrir a cerimônia do Chapéu Seletor.";
@@ -433,7 +446,7 @@ const SORTING_CLOSED_MESSAGE = "A seleção está fechada. Aguarde um professor 
 /**
  * Animacoes de sentar do proprio jogo (caminhos conferidos no indice dos paks):
  * a pose do jogador sentado em cadeira, masculina e feminina, e duas reservas
- * de NPC. O cliente tenta na ordem; a do /cadeira animacao vem antes de todas.
+ * de NPC. O cliente tenta na ordem; a do sorting-chair.json (sitClip) vem antes.
  */
 const SIT_CLIP_MALE = "/Game/Animation/Human/AnimForge/Body/SittingPoseGroups/Player/YM/SitChair/Idle/HU_YM_YF_SitChair_Idle_anm.HU_YM_YF_SitChair_Idle_anm";
 const SIT_CLIP_FEMALE = "/Game/Animation/Human/AnimForge/Body/SittingPoseGroups/Player/YF/SitChair/Idle/HU_YF_SitChair_Idle_anm.HU_YF_SitChair_Idle_anm";
@@ -475,7 +488,7 @@ let chair = null;
  * @typedef {{ id: string, playerId: number, accountId: string, step: number, total: number,
  *   questions: Array<{ q: Question, order: number[] }>, scores: Record<HouseKey, number>,
  *   phase: "await"|"busy"|"result", kind: "question"|"tiebreak",
- *   tie: { keys: HouseKey[], text: string } | null, answers: string[], usedLines: Set<string>, lastLine: string,
+ *   tie: { keys: HouseKey[], text: string } | null, answers: string[], usedLines: Set<string>, robeGiven: boolean,
  *   timer: any, startedAt: number }} Session
  */
 
@@ -485,14 +498,6 @@ const sessions = new Map();
 let occupantId = 0;
 /** @type {Map<number, number>} */
 const lastSitAt = new Map();
-/** Pedidos de medicao do /cadeira definir: playerId -> token. @type {Map<number, { token: string, at: number }>} */
-const probes = new Map();
-/** Pedidos do /cadeira procurar: playerId -> token. @type {Map<number, { token: string, at: number }>} */
-const scans = new Map();
-/** Ultima lista do /cadeira procurar, para /cadeira modelo <numero>. @type {Map<number, string[]>} */
-const scanResults = new Map();
-/** @type {any} */
-let hatTestTimer = null;
 
 // ---------------------------------------------------------------------------
 // Utilidades
@@ -504,19 +509,37 @@ function pick(list) {
 }
 
 /**
- * Sorteia uma fala que ainda nao saiu nesta cerimonia. Se todas da lista ja
- * sairam, repete, mas nunca a ultima que o Chapeu disse.
- * @param {{ usedLines: Set<string>, lastLine: string }} session
- * @param {{ id: string, text: string }[]} list
+ * Sorteia uma fala que ainda nao saiu nesta cerimonia. Nunca repete: se todas
+ * da lista ja sairam, devolve null.
+ * @param {{ usedLines: Set<string> }} session
+ * @param {Line[]} list
+ * @returns {Line|null}
  */
 function pickLine(session, list) {
-  let options = list.filter((line) => !session.usedLines.has(line.id));
-  if (options.length === 0) options = list.filter((line) => line.id !== session.lastLine);
-  if (options.length === 0) options = list;
+  const options = list.filter((line) => !session.usedLines.has(line.id));
+  if (options.length === 0) return null;
   const line = pick(options);
   session.usedLines.add(line.id);
-  session.lastLine = line.id;
   return line;
+}
+
+/**
+ * Reacao a uma resposta, sem repetir nada na cerimonia. Primeiro as da casa;
+ * acabando (o jogador puxou a mesma casa 4 ou 5 vezes), entra a primeira fala
+ * livre de EXTRA_REACTIONS. Um jogador puxa no maximo 5 reacoes da mesma casa
+ * (3 da casa + 2 extras) e sempre sobram ao menos 2 extras livres. Se mesmo
+ * assim nao houver fala nova, o Chapeu fica em silencio (null).
+ * @param {{ usedLines: Set<string> }} session
+ * @param {HouseKey} key
+ * @returns {Line|null}
+ */
+function pickReaction(session, key) {
+  const own = pickLine(session, REACTIONS[key]);
+  if (own) return own;
+  const extra = EXTRA_REACTIONS.find((line) => !session.usedLines.has(line.id));
+  if (!extra) return null;
+  session.usedLines.add(extra.id);
+  return extra;
 }
 
 /** @template T @param {T[]} list @returns {T[]} */
@@ -600,18 +623,6 @@ function sortingOpen() {
   }
 }
 
-/**
- * Pode posicionar a cadeira: admin do servidor ou Diretor da Academia.
- * @param {Player} player
- */
-function canPlaceChair(player) {
-  try {
-    return Boolean(core.isAdmin(player)) || core.getRole(player) === "diretor";
-  } catch {
-    return false;
-  }
-}
-
 // ---------------------------------------------------------------------------
 // Cadeira e Chapeu no Salao Principal
 // ---------------------------------------------------------------------------
@@ -660,7 +671,7 @@ function loadChair() {
   try {
     if (!fs.existsSync(CHAIR_FILE)) {
       chair = null;
-      console.log(`[${RESOURCE_NAME}] cadeira do Chapeu ainda nao posicionada. Use /cadeira definir no Salao Principal.`);
+      console.log(`[${RESOURCE_NAME}] cadeira do Chapeu ainda nao posicionada. Defina-a em data/hogwarts-rp/sorting-chair.json.`);
       return;
     }
     const raw = JSON.parse(fs.readFileSync(CHAIR_FILE, "utf8")) || {};
@@ -686,28 +697,6 @@ function loadChair() {
   } catch (error) {
     console.error(`[${RESOURCE_NAME}] Falha ao ler sorting-chair.json; a cadeira fica desativada.`, error);
     chair = null;
-  }
-}
-
-function saveChair() {
-  try {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    if (!chair) {
-      if (fs.existsSync(CHAIR_FILE)) fs.unlinkSync(CHAIR_FILE);
-      return true;
-    }
-    const temp = `${CHAIR_FILE}.tmp`;
-    fs.writeFileSync(temp, JSON.stringify(chair, null, 2), "utf8");
-    try {
-      fs.renameSync(temp, CHAIR_FILE);
-    } catch {
-      fs.copyFileSync(temp, CHAIR_FILE);
-      fs.unlinkSync(temp);
-    }
-    return true;
-  } catch (error) {
-    console.error(`[${RESOURCE_NAME}] Falha ao salvar sorting-chair.json.`, error);
-    return false;
   }
 }
 
@@ -748,10 +737,6 @@ function spawnHat() {
 }
 
 function destroyHat() {
-  if (hatTestTimer !== null) {
-    clearTimeout(hatTestTimer);
-    hatTestTimer = null;
-  }
   try {
     Character.destroy(HAT_KEY);
   } catch {
@@ -900,16 +885,12 @@ function startCeremony(player) {
     tie: null,
     answers: [],
     usedLines: new Set(),
-    lastLine: "",
+    robeGiven: false,
     timer: null,
     startedAt: Date.now(),
   };
   sessions.set(player.id, session);
   occupantId = player.id;
-  if (hatTestTimer !== null) {
-    clearTimeout(hatTestTimer);
-    hatTestTimer = null;
-  }
   spawnHat();
   try {
     player.setFacialEmotion("anticipation");
@@ -927,6 +908,39 @@ function startCeremony(player) {
   console.log(`[${RESOURCE_NAME}] ${player.nickname} sentou na cadeira do Chapeu Seletor.`);
 }
 
+/** API do hcrp-economy, lida na hora (o resource pode subir depois deste). */
+function economyApi() {
+  try {
+    return /** @type {any} */ (Imports.get("hcrp-economy"))?.economy || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Veste a Capa do Uniforme (o jogo pinta o forro com a cor da casa) e recolhe
+ * a capa neutra de aluno. Uma vez por cerimonia: no anuncio da casa ou, se o
+ * anuncio nao chegar, no fim do resultado.
+ * @param {Player} player
+ * @param {Session} session
+ */
+function dressHouseRobe(player, session) {
+  if (session.robeGiven) return;
+  session.robeGiven = true;
+  const economy = economyApi();
+  if (!economy || typeof economy.dressSortedStudent !== "function") {
+    console.warn(`[${RESOURCE_NAME}] hcrp-economy indisponivel: ${player.nickname} ficou sem a capa da casa.`);
+    return;
+  }
+  try {
+    if (!economy.dressSortedStudent(player)) {
+      console.warn(`[${RESOURCE_NAME}] A capa do uniforme (roupa_back_001) nao esta no catalogo.`);
+    }
+  } catch (error) {
+    console.error(`[${RESOURCE_NAME}] Falha ao vestir a capa da casa em ${player.nickname}.`, error);
+  }
+}
+
 /**
  * Encerra a cerimonia e libera a cadeira.
  * @param {number} playerId
@@ -942,6 +956,8 @@ function endCeremony(playerId, reason, message) {
   destroyHat();
 
   const player = PlayerManager.getAll().find((other) => other.id === playerId);
+  // Resultado encerrado antes do anuncio chegar: a capa da casa vem mesmo assim.
+  if (player && reason === "done" && session.phase === "result") dressHouseRobe(player, session);
   if (player && reason !== "disconnect") {
     try {
       player.setFacialEmotion(null);
@@ -1015,6 +1031,7 @@ function finishCeremony(player, session, key) {
 
 // [F] Sentar
 Events.onClient("hcrp-houses:sit", (player) => {
+  if (core.isDeathLocked && core.isDeathLocked(player)) return;
   const now = Date.now();
   if (now - (lastSitAt.get(player.id) || 0) < SIT_COOLDOWN_MS) return;
   lastSitAt.set(player.id, now);
@@ -1084,14 +1101,14 @@ Events.onClient("hcrp-houses:answer", (player, payload) => {
   session.step += 1;
 
   if (session.step < session.total) {
-    sendQuestion(player, session, [pickLine(session, REACTIONS[leaning])]);
+    sendQuestion(player, session, [pickReaction(session, leaning)]);
     return;
   }
 
   const top = leaders(session.scores);
   if (top.length > 1) {
     // Empate: uma pergunta final so com as casas empatadas decide.
-    sendTiebreak(player, session, top, [pickLine(session, REACTIONS[leaning])]);
+    sendTiebreak(player, session, top, [pickReaction(session, leaning)]);
     return;
   }
   finishCeremony(player, session, top[0]);
@@ -1110,6 +1127,14 @@ Events.onClient("hcrp-houses:leave", (player, payload) => {
   console.log(`[${RESOURCE_NAME}] ${player.nickname} levantou antes do fim da cerimonia.`);
 });
 
+// A casa foi anunciada na tela: a capa troca para a da casa.
+Events.onClient("hcrp-houses:reveal", (player, payload) => {
+  const data = readPayload(payload) || {};
+  const session = sessions.get(player.id);
+  if (!session || session.phase !== "result" || data.sessionId !== session.id) return;
+  dressHouseRobe(player, session);
+});
+
 // Fim da apresentacao da casa: libera a cadeira.
 Events.onClient("hcrp-houses:finish", (player, payload) => {
   const data = readPayload(payload) || {};
@@ -1118,282 +1143,13 @@ Events.onClient("hcrp-houses:finish", (player, payload) => {
   endCeremony(player.id, "done");
 });
 
-// Medicao do /cadeira definir: posicao do chao, direcao e o modelo da cadeira nativa mais proxima.
-Events.onClient("hcrp-houses:probeResult", (player, payload) => {
-  const data = readPayload(payload);
-  const probe = probes.get(player.id);
-  probes.delete(player.id);
-  if (!data || !probe || data.token !== probe.token || Date.now() - probe.at > PROBE_TTL_MS) return;
-  if (!canPlaceChair(player)) return;
-
-  const x = Number(data.x);
-  const y = Number(data.y);
-  const z = Number(data.z);
-  const yaw = Number(data.yaw);
-  if (![x, y, z, yaw].every(Number.isFinite)) {
-    tell(player, "Não foi possível medir a posição. Tente de novo parado no chão.");
-    return;
-  }
-  const loc = player.location();
-  if (!loc || Math.hypot(loc.x - x, loc.y - y) > PROBE_MAX_DISTANCE_CM || Math.abs(loc.z - z) > PROBE_MAX_DISTANCE_CM) {
-    tell(player, "A medição não bate com a sua posição. Tente de novo.");
-    return;
-  }
-
-  const model = isAssetPath(data.model) ? data.model : chair ? chair.model : "";
-  chair = {
-    x: Math.round(x),
-    y: Math.round(y),
-    z: Math.round(z),
-    yaw: normYaw(yaw),
-    model,
-    modelYawOffset: chair ? chair.modelYawOffset : 0,
-    hatForward: chair ? chair.hatForward : HAT_DEFAULT_FORWARD,
-    hatUp: chair ? chair.hatUp : HAT_DEFAULT_UP,
-    hatScale: chair ? chair.hatScale : HAT_DEFAULT_SCALE,
-    seatForward: chair ? chair.seatForward : 0,
-    seatHeight: chair ? chair.seatHeight : 0,
-    sitClip: chair ? chair.sitClip : "",
-    by: player.nickname,
-    at: Date.now(),
-  };
-  if (!saveChair()) {
-    tell(player, "Não foi possível salvar a cadeira.");
-    return;
-  }
-  spawnChair();
-  broadcastState();
-  tell(
-    player,
-    `Cadeira posicionada em (${chair.x}, ${chair.y}, ${chair.z}), virada para ${chair.yaw}°. ` +
-      (model ? `Modelo: ${model}.` : "Não achei nenhum móvel de sentar por perto para copiar o modelo.")
-  );
-  if (!model) {
-    tell(player, "Vá até qualquer cadeira, trono ou banco do jogo, use /cadeira procurar e depois /cadeira modelo <número>.");
-  }
-  tell(player, "Use /cadeira testar para ver o Chapéu sobre o assento e /cadeira chapeu, girar ou assento para ajustar.");
-  console.log(`[${RESOURCE_NAME}] ${player.nickname} posicionou a cadeira do Chapeu (${chair.x}, ${chair.y}, ${chair.z}).`);
-});
-
-// Resultado do /cadeira procurar: modelos de cadeira perto de quem pediu.
-Events.onClient("hcrp-houses:scanResult", (player, payload) => {
-  const data = readPayload(payload);
-  const scan = scans.get(player.id);
-  scans.delete(player.id);
-  if (!data || !scan || data.token !== scan.token || Date.now() - scan.at > PROBE_TTL_MS) return;
-  if (!canPlaceChair(player)) return;
-
-  const models = (Array.isArray(data.models) ? data.models : [])
-    .filter((item) => item && isAssetPath(item.path))
-    .slice(0, 10)
-    .map((item) => ({
-      path: String(item.path),
-      name: String(item.name || item.path).slice(0, 60),
-      dist: Math.max(0, Math.round(Number(item.dist) || 0)),
-    }));
-  scanResults.set(player.id, models.map((item) => item.path));
-
-  if (models.length === 0) {
-    tell(player, "Nenhuma cadeira, trono ou banco por perto. Chegue mais perto de um móvel de sentar e tente de novo.");
-    return;
-  }
-  tell(player, `Modelos encontrados (${models.length}):`);
-  models.forEach((item, index) => {
-    tell(player, `${index + 1}) ${item.name} — ${Math.round(item.dist / 100)} m`);
-  });
-  tell(player, "Use /cadeira modelo <número> para aplicar. Dá para trocar quantas vezes quiser.");
-});
-
 // ---------------------------------------------------------------------------
 // Comandos
 // ---------------------------------------------------------------------------
 
-/**
- * /cadeira (admin ou Diretor): posiciona e ajusta a cadeira da cerimonia.
- * @param {Player} player
- * @param {string[]} args
- */
-function commandChair(player, args) {
-  if (!canPlaceChair(player)) {
-    tell(player, "Apenas admins do servidor e o Diretor podem posicionar a cadeira do Chapéu.", 0xff9b9bff);
-    return;
-  }
-  const sub = String(args[0] || "").toLowerCase();
-
-  if (sub === "definir") {
-    const token = randomId();
-    probes.set(player.id, { token, at: Date.now() });
-    player.emit("hcrp-houses:probe", JSON.stringify({ token }));
-    tell(player, "Medindo a sua posição... Fique parado onde a cadeira deve ficar, olhando para onde quem sentar vai olhar.");
-    return;
-  }
-
-  if (sub === "procurar") {
-    const token = randomId();
-    scans.set(player.id, { token, at: Date.now() });
-    player.emit("hcrp-houses:scanModels", JSON.stringify({ token }));
-    tell(player, "Procurando cadeiras, tronos e bancos por perto...");
-    return;
-  }
-
-  if (sub === "info") {
-    if (!chair) {
-      tell(player, "A cadeira ainda não foi posicionada. Use /cadeira definir no Salão Principal.");
-      return;
-    }
-    tell(
-      player,
-      `Cadeira: (${chair.x}, ${chair.y}, ${chair.z}) yaw ${chair.yaw}° | modelo ${chair.model || "nenhum"} (giro ${chair.modelYawOffset}°) | ` +
-        `chapéu ${chair.hatForward} cm à frente do assento, ${chair.hatUp} cm de altura, tamanho ${chair.hatScale} | assento ${chair.seatForward}/${chair.seatHeight} cm | ` +
-        `animação ${chair.sitClip || "padrão"} | por ${chair.by || "—"}`
-    );
-    return;
-  }
-
-  if (sub === "remover") {
-    if (occupantId !== 0) {
-      tell(player, "Há uma cerimônia em andamento. Espere terminar.");
-      return;
-    }
-    chair = null;
-    saveChair();
-    spawnChair();
-    destroyHat();
-    broadcastState();
-    tell(player, "Cadeira removida. A cerimônia fica indisponível até uma nova /cadeira definir.");
-    return;
-  }
-
-  if (!chair) {
-    tell(player, "Posicione a cadeira primeiro com /cadeira definir.");
-    return;
-  }
-
-  if (sub === "girar") {
-    const degrees = Number(args[1]);
-    if (!Number.isFinite(degrees)) {
-      tell(player, "Uso: /cadeira girar <graus> (gira só o modelo; o jogador continua olhando para a mesma direção).");
-      return;
-    }
-    chair.modelYawOffset = normYaw(chair.modelYawOffset + degrees);
-    saveChair();
-    spawnChair();
-    tell(player, `Modelo da cadeira girado. Giro atual: ${chair.modelYawOffset}°.`);
-    return;
-  }
-
-  if (sub === "chapeu") {
-    if (String(args[1] || "").toLowerCase() === "padrao") {
-      chair.hatForward = HAT_DEFAULT_FORWARD;
-      chair.hatUp = HAT_DEFAULT_UP;
-      chair.hatScale = HAT_DEFAULT_SCALE;
-    } else {
-      const ahead = Number(args[1]);
-      const height = Number(args[2]);
-      const size = args[3] === undefined ? chair.hatScale : Number(args[3]);
-      if (!Number.isFinite(ahead) || !Number.isFinite(height) || !Number.isFinite(size)) {
-        tell(
-          player,
-          `Uso: /cadeira chapeu <frente_cm> <altura_cm> [tamanho] (medido do assento; 0 ${HAT_DEFAULT_UP} = na cabeça) ou /cadeira chapeu padrao. ` +
-            `Atual: ${chair.hatForward} / ${chair.hatUp} cm, tamanho ${chair.hatScale}.`
-        );
-        return;
-      }
-      chair.hatForward = clampNum(ahead, -300, 800, chair.hatForward);
-      chair.hatUp = clampNum(height, -100, 500, chair.hatUp);
-      chair.hatScale = clampNum(size, 0.3, 3, chair.hatScale);
-    }
-    saveChair();
-    broadcastState();
-    if (occupantId === 0) showHatTest();
-    tell(player, `Chapéu: ${chair.hatForward} cm à frente do assento, ${chair.hatUp} cm de altura, tamanho ${chair.hatScale}. Aparece por 20 s para conferir.`);
-    return;
-  }
-
-  if (sub === "assento") {
-    const ahead = Number(args[1]);
-    const height = Number(args[2]);
-    if (!Number.isFinite(ahead) || !Number.isFinite(height)) {
-      tell(player, `Uso: /cadeira assento <frente_cm> <altura_cm>. Atual: ${chair.seatForward} / ${chair.seatHeight} cm.`);
-      return;
-    }
-    chair.seatForward = clampNum(ahead, -150, 150, chair.seatForward);
-    chair.seatHeight = clampNum(height, -100, 150, chair.seatHeight);
-    saveChair();
-    broadcastState();
-    tell(player, `Ponto de sentar ajustado: ${chair.seatForward} cm à frente, ${chair.seatHeight} cm de altura.`);
-    return;
-  }
-
-  if (sub === "modelo") {
-    const arg = String(args[1] || "");
-    let model = arg;
-    if (/^\d+$/.test(arg)) {
-      const list = scanResults.get(player.id) || [];
-      model = list[Number(arg) - 1] || "";
-      if (!model) {
-        tell(player, list.length ? `Escolha um número de 1 a ${list.length}.` : "Use /cadeira procurar primeiro, perto de uma cadeira do jogo.");
-        return;
-      }
-    }
-    if (!isAssetPath(model)) {
-      tell(player, "Uso: /cadeira modelo <número da lista do /cadeira procurar> (ou o caminho /Game/.../SM_X.SM_X)");
-      return;
-    }
-    chair.model = model;
-    saveChair();
-    if (spawnChair()) {
-      tell(player, `Modelo da cadeira: ${model}. Se ficar de lado, use /cadeira girar 90.`);
-    } else {
-      tell(player, `O jogo não aceitou o modelo ${model}. Escolha outro da lista.`, 0xff9b9bff);
-    }
-    return;
-  }
-
-  if (sub === "animacao") {
-    const clip = String(args[1] || "");
-    if (clip.toLowerCase() === "padrao") {
-      chair.sitClip = "";
-    } else if (isAssetPath(clip)) {
-      chair.sitClip = clip;
-    } else {
-      tell(player, "Uso: /cadeira animacao /Game/Animation/.../X_anm.X_anm (ou padrao)");
-      return;
-    }
-    saveChair();
-    tell(player, `Animação de sentar: ${chair.sitClip || "padrão"}.`);
-    return;
-  }
-
-  if (sub === "testar") {
-    if (occupantId !== 0) {
-      tell(player, "Há uma cerimônia em andamento; o Chapéu já está na cadeira.");
-      return;
-    }
-    showHatTest();
-    tell(player, "O Chapéu aparece sobre o assento (altura da cabeça) por 20 segundos para conferir a posição.");
-    return;
-  }
-
-  tell(player, "Uso: /cadeira definir | procurar | modelo <número> | info | testar | chapeu <dist> <alt> | girar <graus> | assento <frente> <alt> | animacao <caminho> | remover");
-}
-
-function showHatTest() {
-  destroyHat();
-  spawnHat();
-  hatTestTimer = setTimeout(() => {
-    hatTestTimer = null;
-    if (occupantId === 0) destroyHat();
-  }, HAT_TEST_MS);
-}
-
 Events.on("chatCommand", (player, message, command, args) => {
+  if (core.isDeathLocked && core.isDeathLocked(player)) return;
   const cmd = command.toLowerCase();
-
-  if (cmd === "cadeira") {
-    commandChair(player, args);
-    return;
-  }
 
   if (cmd === "chapeu") {
     const profile = core.ensureProfile(player);
@@ -1490,9 +1246,6 @@ Events.on("loadingFinished", (player) => {
 Events.on("playerDisconnect", (player) => {
   endCeremony(player.id, "disconnect");
   lastSitAt.delete(player.id);
-  probes.delete(player.id);
-  scans.delete(player.id);
-  scanResults.delete(player.id);
 });
 
 // Equipe abriu/fechou a selecao: todos recebem o novo estado da cadeira.

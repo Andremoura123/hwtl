@@ -735,6 +735,15 @@ function useNativeItem(player, nativeId, done) {
   return done(`${name} nao pode ser usado.`, false);
 }
 
+// Personagem novo: as magias equipadas da conta comecam do zero.
+Events.on("hcrp-core:characterCreated", (/** @type {any} */ who) => {
+  const player = /** @type {Player} */ (who);
+  const key = player && player.accountId ? player.accountId : "";
+  if (!key || !spellState.equipped[key]) return;
+  delete spellState.equipped[key];
+  saveSpellState();
+});
+
 // Itens pegos no jogo (chao, baus, criaturas) chegam como "aquisicao nativa"
 // e so passam a existir no inventario do servidor (e a ser salvos) se forem
 // adotados. Moedas sao ignoradas: o RP usa os galeoes do hcrp-core.
@@ -769,12 +778,305 @@ function dumpNativeItemIds() {
   }
 }
 
+// Console do servidor: "hcrp:roupas" gera a lista das roupas/equipamentos do
+// jogo (GearIDs) em roupas-nativas.csv. Serve para ligar cada roupa ao seu
+// icone (os icones de roupa usam o id de aparencia GA_<Slot>_<NNN>).
+function dumpGearIds() {
+  try {
+    const rows = InventoryCatalog.list()
+      .filter((def) => def.kind === "gear")
+      .map((def) => [def.itemId, def.itemType, def.holder, def.inventoryable ? "sim" : "nao"].join(";"));
+    const file = path.join(DATA_DIR, "roupas-nativas.csv");
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(file, ["itemId;itemType;holder;inventariavel", ...rows].join(String.fromCharCode(10)), "utf8");
+    console.log(`[${RESOURCE_NAME}] ${rows.length} roupa(s) do jogo listadas em ${file}`);
+  } catch (error) {
+    console.error(`[${RESOURCE_NAME}] Falha ao listar as roupas do jogo.`, error);
+  }
+}
+
 Events.on("consoleCommand", (command) => {
   if (command === "hcrp:itemids") dumpNativeItemIds();
+  if (command === "hcrp:roupas") dumpGearIds();
 });
 
-// Tambem gera a lista ao carregar o recurso (o catalogo nativo e fixo).
-setTimeout(dumpNativeItemIds, 2000);
+// Tambem gera as listas ao carregar o recurso (o catalogo nativo e fixo).
+setTimeout(() => {
+  dumpNativeItemIds();
+  dumpGearIds();
+}, 2000);
+
+/**
+ * Chama uma funcao nova do hcrp-economy sem quebrar o menu se ela faltar.
+ * @template T
+ * @param {() => T} fn
+ * @param {T} fallback
+ * @returns {T}
+ */
+function safeEconomy(fn, fallback) {
+  try {
+    const value = fn();
+    return value === undefined ? fallback : value;
+  } catch {
+    return fallback;
+  }
+}
+
+/** Ultimo estado de cliente (magias) de quem abriu o inventario, para redesenhar depois. @type {Map<number, any>} */
+const lastMenuClient = new Map();
+
+// ---------------------------------------------------------------------------
+// Morte, jogadores proximos e mover itens (dropar / descartar / enviar)
+// ---------------------------------------------------------------------------
+
+/** Distancia (cm) maxima para entregar um item em maos. */
+const SEND_RANGE_CM = 500;
+
+/** Morto nao usa o menu (o servidor e quem manda; o cliente tambem bloqueia). @param {Player} player */
+function isDeathLocked(player) {
+  try {
+    return typeof core.isDeathLocked === "function" && Boolean(core.isDeathLocked(player));
+  } catch {
+    return false;
+  }
+}
+
+/** @returns {any} */
+function deathApi() {
+  try {
+    const mod = /** @type {any} */ (Imports.get("hcrp-death"));
+    return mod && mod.death ? mod.death : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Nome do personagem (ou o nick). @param {Player} player */
+function characterNameOf(player) {
+  try {
+    const profile = core.ensureProfile(player);
+    const character = profile.character && profile.character.created ? profile.character : null;
+    if (character) return `${character.firstName} ${character.lastName}`.trim();
+  } catch {
+    // Perfil indisponivel.
+  }
+  return player.nickname;
+}
+
+/**
+ * Distancia entre dois jogadores no mesmo mapa e mundo; Infinity se nao der para comparar.
+ * @param {Player} a
+ * @param {Player} b
+ */
+function playerDistance(a, b) {
+  try {
+    const la = a.location();
+    const lb = b.location();
+    if (!la || !lb || la.areaId !== lb.areaId || a.virtualWorld !== b.virtualWorld) return Number.POSITIVE_INFINITY;
+    return Math.hypot(la.x - lb.x, la.y - lb.y, la.z - lb.z);
+  } catch {
+    return Number.POSITIVE_INFINITY;
+  }
+}
+
+/**
+ * Jogadores perto o bastante para receber um item em maos.
+ * @param {Player} player
+ */
+function nearbyPlayersOf(player) {
+  return PlayerManager.getAll()
+    .filter((other) => other.connected && other.id !== player.id && !isDeathLocked(other))
+    .map((other) => ({ other, distance: playerDistance(player, other) }))
+    .filter((entry) => entry.distance <= SEND_RANGE_CM)
+    .sort((a, b) => a.distance - b.distance)
+    .slice(0, 12)
+    .map((entry) => ({ id: entry.other.id, name: characterNameOf(entry.other), distance: Math.round(entry.distance / 100) }));
+}
+
+/** @type {Map<number, number>} */
+const lastMoveAt = new Map();
+
+/**
+ * Dropar (bau no chao por 10 min), descartar (some) ou enviar (jogador perto)
+ * qualquer item, RP ou do jogo. O item SEMPRE sai de quem tem antes de ir
+ * para outro lugar; se o destino falhar, volta para o dono. Assim nada duplica.
+ * @param {Player} player
+ * @param {"drop"|"discard"|"send"} action
+ * @param {string} itemId id do inventario RP ou "native:<id>"
+ * @param {any} data payload do cliente (quantity, targetId)
+ * @param {(message: string, ok?: boolean) => void} reply
+ * @param {() => void} refresh
+ */
+function moveInventoryItem(player, action, itemId, data, reply, refresh) {
+  const now = Date.now();
+  if (now - (lastMoveAt.get(player.id) || 0) < 300) return;
+  lastMoveAt.set(player.id, now);
+
+  const isNative = itemId.startsWith(NATIVE_PREFIX);
+  /** @type {any} */
+  let item = null;
+  /** @type {{ itemId: string, kind: string, count: number }|null} */
+  let row = null;
+  let owned = 0;
+  let name = "";
+
+  if (isNative) {
+    row = nativeRows(player).get(itemId.slice(NATIVE_PREFIX.length)) || null;
+    if (!row) return reply("Voce nao possui esse item.", false);
+    owned = row.count;
+    name = nativeName(row.itemId);
+  } else {
+    item = economy.getCatalog().find((/** @type {any} */ entry) => entry.id === itemId) || null;
+    const profile = core.ensureProfile(player);
+    owned = Math.trunc(Number(profile.items[itemId]) || 0);
+    if (owned <= 0) return reply("Voce nao possui esse item.", false);
+    name = item ? item.name : itemId;
+  }
+
+  const requested = data.quantity === undefined ? 1 : Math.trunc(Number(data.quantity));
+  if (!Number.isInteger(requested) || requested < 1) return reply("Quantidade invalida.", false);
+  if (requested > owned) return reply(`Voce so tem ${owned}x ${name}.`, false);
+  const qty = requested;
+
+  /** @type {Player|null} */
+  let target = null;
+  if (action === "send") {
+    const targetId = Math.trunc(Number(data.targetId));
+    target = PlayerManager.getAll().find((other) => other.id === targetId && other.connected) || null;
+    if (!target || target.id === player.id) return reply("Escolha um jogador perto de voce.", false);
+    if (isDeathLocked(target)) return reply(`${characterNameOf(target)} esta inconsciente.`, false);
+    if (playerDistance(player, target) > SEND_RANGE_CM) return reply(`Chegue mais perto de ${characterNameOf(target)} para entregar.`, false);
+  }
+
+  /** @type {any} */
+  let position = null;
+  const death = action === "drop" ? deathApi() : null;
+  if (action === "drop") {
+    position = death ? death.positionOf(player) : null;
+    if (!death || !position) return reply("Nao e possivel deixar itens no chao agora.", false);
+  }
+
+  const owner = characterNameOf(player);
+  const tellTarget = () => {
+    if (!target) return;
+    try {
+      Chat.sendToPlayer(target, `${owner} te entregou ${qty}x ${name}.`, { author: "Hogwarts RP", color: 0x7ee0a0ff });
+    } catch {
+      // Ignora.
+    }
+    if (lastMenuClient.has(target.id)) sendSnapshot(target, lastMenuClient.get(target.id));
+  };
+
+  // ----- Itens RP (sincrono) -----
+  if (!isNative) {
+    if (!core.removeItem(player, itemId, qty)) return reply("Nao foi possivel mover o item.", false);
+    if (owned - qty <= 0) {
+      clearItemFromShortcuts(player, itemId);
+      // Roupa que saiu do inventario sai do corpo tambem.
+      if (item && item.effect === "gear") safeEconomy(() => economy.releaseGear(player, itemId), undefined);
+    }
+
+    if (action === "discard") {
+      reply(`${qty}x ${name} descartado(s).`);
+    } else if (action === "drop") {
+      const bagId = death.createBag(position, { [itemId]: qty }, [], owner, "dropou");
+      if (!bagId) {
+        core.addItem(player, itemId, qty);
+        reply("Nao foi possivel deixar o item no chao.", false);
+      } else {
+        reply(`${qty}x ${name} deixado(s) no chao.`);
+      }
+    } else if (action === "send" && target) {
+      core.addItem(target, itemId, qty);
+      reply(`Voce entregou ${qty}x ${name} para ${characterNameOf(target)}.`);
+      tellTarget();
+    }
+    console.log(`[${RESOURCE_NAME}] ${player.nickname} ${action} ${qty}x ${itemId}${target ? ` -> ${target.nickname}` : ""}.`);
+    refresh();
+    return;
+  }
+
+  // ----- Itens do jogo (assincrono: so segue depois que o jogo confirmar a saida) -----
+  const nativeId = /** @type {{ itemId: string, kind: string, count: number }} */ (row).itemId;
+  const kind = /** @type {{ itemId: string, kind: string, count: number }} */ (row).kind;
+  /** @param {string} why */
+  const refund = (why) => {
+    try {
+      player.inventory.give(nativeId, qty, {}, (err) => {
+        if (err) console.error(`[${RESOURCE_NAME}] ${player.nickname} perdeu ${qty}x ${nativeId} (${why}; devolucao falhou: ${err.message}).`);
+      });
+    } catch (error) {
+      console.error(`[${RESOURCE_NAME}] Devolucao de ${qty}x ${nativeId} para ${player.nickname} falhou.`, error);
+    }
+  };
+
+  try {
+    player.inventory.remove(nativeId, qty, {}, (err) => {
+      if (err) {
+        reply(`Nao foi possivel mover ${name}: ${err.message}`, false);
+        refresh();
+        return;
+      }
+      if (owned - qty <= 0) clearItemFromShortcuts(player, itemId);
+
+      if (action === "discard") {
+        reply(`${qty}x ${name} descartado(s).`);
+        refresh();
+        return;
+      }
+
+      if (action === "drop") {
+        const bagId = death.createBag(position, {}, [{ itemId: nativeId, kind, count: qty }], owner, "dropou");
+        if (!bagId) {
+          refund("bau recusado");
+          reply("Nao foi possivel deixar o item no chao.", false);
+        } else {
+          reply(`${qty}x ${name} deixado(s) no chao.`);
+        }
+        refresh();
+        return;
+      }
+
+      if (!target || !target.connected) {
+        refund("destinatario saiu");
+        reply("O jogador saiu; o item voltou para voce.", false);
+        refresh();
+        return;
+      }
+      const receiver = target;
+      try {
+        receiver.inventory.give(nativeId, qty, {}, (giveErr) => {
+          if (giveErr) {
+            refund(`entrega recusada: ${giveErr.message}`);
+            reply(`${characterNameOf(receiver)} nao pode receber ${name} agora; o item voltou para voce.`, false);
+          } else {
+            reply(`Voce entregou ${qty}x ${name} para ${characterNameOf(receiver)}.`);
+            tellTarget();
+          }
+          refresh();
+        });
+      } catch (error) {
+        refund("entrega falhou");
+        reply("Nao foi possivel entregar o item; ele voltou para voce.", false);
+        refresh();
+      }
+    });
+  } catch (error) {
+    reply(`Nao foi possivel mover ${name} agora.`, false);
+  }
+}
+
+// Roupa vestida ou tirada: redesenha o inventario de quem ja abriu o menu.
+for (const eventName of ["hcrp-economy:gearChanged", "playerGearChanged"]) {
+  Events.on(eventName, (/** @type {any} */ player) => {
+    if (!player || !lastMenuClient.has(player.id) || !player.connected) return;
+    sendSnapshot(player, lastMenuClient.get(player.id));
+  });
+}
+
+Events.on("playerDisconnected", (player) => {
+  if (player) lastMenuClient.delete(player.id);
+});
 
 function buildSnapshot(player, client) {
   const profile = core.ensureProfile(player);
@@ -795,16 +1097,21 @@ function buildSnapshot(player, client) {
         weight: item ? Number(item.weight) || 0 : 0,
         rarity: item ? item.rarity || "comum" : "comum",
         consumable: item ? Boolean(item.consumable) : false,
-        // Usavel mas nao consumivel (vassoura, montarias).
-        usable: item ? item.effect === "mount" && Boolean(item.mountKind) : false,
+        // Usavel mas nao consumivel (vassoura, montarias, roupas).
+        usable: item
+          ? (item.effect === "mount" && Boolean(item.mountKind)) || (item.effect === "gear" && Boolean(item.gearId))
+          : false,
         art: item && item.effect === "mount" ? (item.mountKind === "broom" ? "broom" : "mount") : "",
+        // Roupas: icone icons/gear/<gearIcon>.webp e se esta vestida (botao Vestir/Tirar).
+        gearIcon: item && item.effect === "gear" ? safeEconomy(() => economy.gearIcon(player, item.id), item.gearIcon || "") : undefined,
+        worn: item && item.effect === "gear" ? safeEconomy(() => economy.isWorn(player, item.id), false) : undefined,
         // Icone do jogo definido no catalogo (nativeIcon) ou, para montaria, a criatura dela.
         nativeId: item && item.nativeIcon ? item.nativeIcon : item && item.effect === "mount" && item.mountId ? item.mountId : undefined,
         stackable: item ? Boolean(item.stackable) : true,
         effect: item ? item.effect || "none" : "none",
       };
     })
-    .concat(nativeInventoryEntries(player))
+    .concat(/** @type {any[]} */ (nativeInventoryEntries(player)))
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 
   const weightUsed = Math.round(
@@ -867,6 +1174,8 @@ function buildSnapshot(player, client) {
       maxSlots: MAX_SLOTS,
       shortcuts: shortcutsOf(player),
     },
+    // Quem pode receber um item em maos agora (o servidor confere de novo ao enviar).
+    nearby: nearbyPlayersOf(player),
     pets,
     online,
     houseCup: HOUSES.map((entry) => ({
@@ -1886,10 +2195,12 @@ function handleAcademyAction(player, data) {
 // ---------------------------------------------------------------------------
 
 Events.onClient("hcrp-escmenu:request", (player, payload) => {
+  if (isDeathLocked(player)) return;
   sendSnapshot(player, payload);
 });
 
 Events.onClient("hcrp-escmenu:ticket", (player, payload) => {
+  if (isDeathLocked(player)) return;
   const data = /** @type {any} */ (payload && typeof payload === "object" ? payload : {});
   const subject = cleanText(data.subject, MAX_SUBJECT);
   const message = cleanText(data.message, MAX_MESSAGE);
@@ -1945,12 +2256,14 @@ Events.onClient("hcrp-escmenu:ticket", (player, payload) => {
 });
 
 Events.onClient("hcrp-escmenu:inventory", (player, payload) => {
+  if (isDeathLocked(player)) return;
   const data = /** @type {any} */ (payload && typeof payload === "object" ? payload : {});
   const action = typeof data.action === "string" ? data.action : "";
   const itemId = typeof data.itemId === "string" ? data.itemId : "";
   const catalog = economy.getCatalog();
   const item = catalog.find((entry) => entry.id === itemId) || null;
   const accountId = player.accountId || "";
+  lastMenuClient.set(player.id, clone(data.client));
 
   /** @param {string} message @param {boolean} [ok] */
   const reply = (message, ok = true) => {
@@ -1989,6 +2302,10 @@ Events.onClient("hcrp-escmenu:inventory", (player, payload) => {
       sendSnapshot(player, data.client);
       return;
     }
+    if (action === "drop" || action === "discard" || action === "send") {
+      moveInventoryItem(player, action, itemId, data, reply, () => sendSnapshot(player, data.client));
+      return;
+    }
     reply("Esse item do jogo nao permite essa acao.", false);
     return;
   }
@@ -2003,7 +2320,7 @@ Events.onClient("hcrp-escmenu:inventory", (player, payload) => {
       reply("Atalho invalido.", false);
       return;
     }
-    if (itemId && (!item || !(item.consumable || item.effect === "mount"))) {
+    if (itemId && (!item || !(item.consumable || item.effect === "mount" || item.effect === "gear"))) {
       reply("Apenas itens utilizaveis podem ocupar atalhos.", false);
       return;
     }
@@ -2045,20 +2362,9 @@ Events.onClient("hcrp-escmenu:inventory", (player, payload) => {
     return;
   }
 
-  if (action === "discard") {
-    if (!core.removeItem(player, item.id, 1)) {
-      reply("Nao foi possivel descartar o item.", false);
-      return;
-    }
-
-    // Um item que acabou sai dos atalhos.
-    const remaining = owned - 1;
-    if (remaining <= 0) {
-      clearItemFromShortcuts(player, item.id);
-    }
-
-    reply(`1x ${item.name} descartado.`);
-    sendSnapshot(player, data.client);
+  // Dropar no chao, descartar ou enviar a um jogador perto (com quantidade).
+  if (action === "drop" || action === "discard" || action === "send") {
+    moveInventoryItem(player, action, item.id, data, reply, () => sendSnapshot(player, data.client));
     return;
   }
 
@@ -2070,6 +2376,7 @@ Events.onClient("hcrp-escmenu:inventory", (player, payload) => {
 /** @type {Map<number, number>} */
 const lastHotkeyAt = new Map();
 Events.onClient("hcrp-escmenu:hotkey", (player, payload) => {
+  if (isDeathLocked(player)) return;
   const data = /** @type {any} */ (payload && typeof payload === "object" ? payload : {});
   const slot = Math.trunc(Number(data.slot));
   if (!Number.isInteger(slot) || slot < 0 || slot > 3) return;
@@ -2108,6 +2415,7 @@ Events.onClient("hcrp-escmenu:hotkey", (player, payload) => {
 });
 
 Events.onClient("hcrp-escmenu:academy", (player, payload) => {
+  if (isDeathLocked(player)) return;
   const data = /** @type {any} */ (payload && typeof payload === "object" ? payload : {});
   /** @param {string} message @param {boolean} ok */
   const reply = (message, ok) => {
@@ -2239,6 +2547,7 @@ Events.onClient("hcrp-escmenu:lessonResult", (player, payload) => {
 });
 
 Events.onClient("hcrp-escmenu:spell", (player, payload) => {
+  if (isDeathLocked(player)) return;
   const data = /** @type {any} */ (payload && typeof payload === "object" ? payload : {});
   const action = typeof data.action === "string" ? data.action : "";
 

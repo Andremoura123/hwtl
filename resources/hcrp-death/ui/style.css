@@ -1,0 +1,498 @@
+:root {
+  color-scheme: dark;
+
+  --gold: #c8a96a;
+  --gold-bright: #e6cd93;
+  --gold-dim: #8c7243;
+  --gold-line: rgba(200, 169, 106, 0.38);
+
+  --blood: #8e2a2a;
+  --blood-bright: #d4675a;
+  --ember: #e08a4f;
+
+  --ink: #eaeaea;
+  --ink-soft: #c9c4b8;
+  --ink-muted: #8f8a80;
+
+  --panel: rgba(12, 10, 14, 0.82);
+
+  --serif: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Times New Roman", serif;
+  --sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  font-family: var(--sans);
+  color: var(--ink);
+  user-select: none;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+/* ------------------------------------------------------------------ */
+/* Fundo                                                               */
+/* ------------------------------------------------------------------ */
+
+.death {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  animation: fade-in 1.4s var(--ease) both;
+}
+
+.vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at center, rgba(20, 6, 8, 0.35) 0%, rgba(26, 4, 6, 0.72) 55%, rgba(6, 0, 1, 0.96) 100%),
+    linear-gradient(180deg, rgba(40, 6, 8, 0.4), rgba(0, 0, 0, 0.55));
+  animation: pulse 5.5s ease-in-out infinite;
+}
+
+.motes {
+  position: absolute;
+  inset: 0;
+  opacity: 0.35;
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 22%, rgba(230, 205, 147, 0.7), transparent),
+    radial-gradient(1px 1px at 78% 30%, rgba(230, 205, 147, 0.55), transparent),
+    radial-gradient(1.5px 1.5px at 40% 78%, rgba(230, 205, 147, 0.6), transparent),
+    radial-gradient(1px 1px at 66% 66%, rgba(230, 205, 147, 0.5), transparent),
+    radial-gradient(1px 1px at 24% 58%, rgba(230, 205, 147, 0.45), transparent),
+    radial-gradient(1.5px 1.5px at 88% 82%, rgba(230, 205, 147, 0.5), transparent);
+  animation: drift 18s linear infinite;
+}
+
+/* ------------------------------------------------------------------ */
+/* Painel                                                              */
+/* ------------------------------------------------------------------ */
+
+.panel {
+  position: relative;
+  width: min(560px, 92vw);
+  padding: 34px 38px 26px;
+  text-align: center;
+  background: var(--panel);
+  border: 1px solid var(--gold-line);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.65), inset 0 0 0 1px rgba(142, 42, 42, 0.25);
+  animation: rise 1.1s 0.25s var(--ease) both;
+}
+
+.panel::before,
+.panel::after {
+  content: "";
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--gold);
+}
+
+.panel::before {
+  top: -1px;
+  left: -1px;
+  border-right: 0;
+  border-bottom: 0;
+}
+
+.panel::after {
+  right: -1px;
+  bottom: -1px;
+  border-left: 0;
+  border-top: 0;
+}
+
+.eyebrow {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 3.2px;
+  text-transform: uppercase;
+  color: var(--blood-bright);
+}
+
+h1 {
+  margin: 6px 0 0;
+  font-family: var(--serif);
+  font-size: 44px;
+  font-weight: 400;
+  letter-spacing: 1px;
+  color: var(--gold-bright);
+  text-shadow: 0 0 28px rgba(142, 42, 42, 0.55);
+}
+
+.rule {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 220px;
+  margin: 12px auto 14px;
+}
+
+.rule span {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gold-dim), transparent);
+}
+
+.rule i {
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+  border: 1px solid var(--gold);
+}
+
+.lead {
+  margin: 0 auto;
+  max-width: 420px;
+  font-family: var(--serif);
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+/* ------------------------------------------------------------------ */
+/* Cronometro                                                          */
+/* ------------------------------------------------------------------ */
+
+.timer {
+  position: relative;
+  width: 150px;
+  height: 150px;
+  margin: 22px auto 6px;
+}
+
+.ring {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.ring-track {
+  fill: none;
+  stroke: rgba(200, 169, 106, 0.14);
+  stroke-width: 4;
+}
+
+.ring-fill {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 326.73;
+  stroke-dashoffset: 0;
+  filter: drop-shadow(0 0 6px rgba(200, 169, 106, 0.45));
+  transition: stroke-dashoffset 0.95s linear, stroke 0.4s var(--ease);
+}
+
+.timer.is-ready .ring-fill {
+  stroke: var(--blood-bright);
+  filter: drop-shadow(0 0 8px rgba(212, 103, 90, 0.55));
+}
+
+.timer-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.timer-text strong {
+  font-family: var(--serif);
+  font-size: 36px;
+  font-weight: 400;
+  color: var(--gold-bright);
+  font-variant-numeric: tabular-nums;
+}
+
+.timer-text span {
+  max-width: 110px;
+  font-size: 10px;
+  line-height: 1.3;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.status {
+  min-height: 20px;
+  margin: 8px 0 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.status.is-error {
+  color: var(--blood-bright);
+}
+
+.status.is-ok {
+  color: #9fdcb2;
+}
+
+/* ------------------------------------------------------------------ */
+/* Botoes                                                              */
+/* ------------------------------------------------------------------ */
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.btn {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 12px 16px;
+  text-align: left;
+  border: 1px solid rgba(200, 169, 106, 0.32);
+  background: linear-gradient(180deg, rgba(200, 169, 106, 0.1), rgba(140, 114, 67, 0.04));
+  color: var(--ink);
+  transition: border-color 0.2s var(--ease), background 0.2s var(--ease), box-shadow 0.2s var(--ease), opacity 0.2s var(--ease);
+}
+
+.btn:not(:disabled):hover {
+  border-color: var(--gold);
+  background: linear-gradient(180deg, rgba(200, 169, 106, 0.2), rgba(140, 114, 67, 0.08));
+  box-shadow: 0 0 22px rgba(200, 169, 106, 0.18);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+}
+
+.btn[hidden] {
+  display: none;
+}
+
+.btn-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--gold-line);
+  color: var(--gold-bright);
+}
+
+.btn-icon svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+
+.btn-icon.coin {
+  border-radius: 50%;
+  font-family: var(--serif);
+  font-size: 17px;
+  font-weight: 700;
+  color: #2a1d05;
+  border-color: #e6cd93;
+  background: radial-gradient(circle at 35% 30%, #f6e2a8, #c8a96a 60%, #8c7243);
+}
+
+.btn-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.btn-text b {
+  font-family: var(--serif);
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: var(--gold-bright);
+}
+
+.btn-text small {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.btn-medic .btn-icon {
+  color: #f0b3a3;
+  border-color: rgba(212, 103, 90, 0.5);
+}
+
+.btn-giveup {
+  border-color: rgba(212, 103, 90, 0.35);
+  background: linear-gradient(180deg, rgba(142, 42, 42, 0.18), rgba(80, 18, 18, 0.06));
+}
+
+.btn-giveup:not(:disabled):hover {
+  border-color: var(--blood-bright);
+  background: linear-gradient(180deg, rgba(142, 42, 42, 0.32), rgba(80, 18, 18, 0.12));
+  box-shadow: 0 0 22px rgba(212, 103, 90, 0.22);
+}
+
+.btn-giveup .btn-icon {
+  color: var(--blood-bright);
+  border-color: rgba(212, 103, 90, 0.45);
+}
+
+.btn-giveup .btn-text b {
+  color: #f0c2b6;
+}
+
+.foot {
+  margin: 18px 0 0;
+  font-size: 11px;
+  letter-spacing: 0.4px;
+  color: var(--ink-muted);
+}
+
+/* ------------------------------------------------------------------ */
+/* Confirmacao                                                         */
+/* ------------------------------------------------------------------ */
+
+.confirm {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.6);
+  animation: fade-in 0.25s var(--ease) both;
+}
+
+.confirm[hidden] {
+  display: none;
+}
+
+.confirm-box {
+  width: min(460px, 90vw);
+  padding: 26px 28px 22px;
+  text-align: center;
+  background: #120d10;
+  border: 1px solid rgba(212, 103, 90, 0.55);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.7);
+}
+
+.confirm-box h2 {
+  margin: 0 0 10px;
+  font-family: var(--serif);
+  font-size: 26px;
+  font-weight: 400;
+  color: #f0c2b6;
+}
+
+.confirm-box p {
+  margin: 0 0 20px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+.confirm-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.btn-plain,
+.btn-danger {
+  padding: 10px 18px;
+  font-family: var(--serif);
+  font-size: 13px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  transition: border-color 0.2s var(--ease), background 0.2s var(--ease);
+}
+
+.btn-plain {
+  border: 1px solid rgba(200, 169, 106, 0.35);
+  background: transparent;
+  color: var(--ink-soft);
+}
+
+.btn-plain:hover {
+  border-color: var(--gold);
+  color: var(--gold-bright);
+}
+
+.btn-danger {
+  border: 1px solid var(--blood-bright);
+  background: linear-gradient(180deg, rgba(142, 42, 42, 0.5), rgba(80, 18, 18, 0.35));
+  color: #fde3dc;
+}
+
+.btn-danger:hover {
+  background: linear-gradient(180deg, rgba(160, 50, 50, 0.65), rgba(90, 20, 20, 0.45));
+}
+
+/* ------------------------------------------------------------------ */
+/* Animacoes                                                           */
+/* ------------------------------------------------------------------ */
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.86;
+  }
+}
+
+@keyframes drift {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-40px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

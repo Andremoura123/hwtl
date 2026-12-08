@@ -57,7 +57,15 @@ function reportSpellState() {
   }
 }
 
+// Tela de morte (hcrp-death): fecha o painel e recusa abrir ate levantar.
+let deathLocked = false;
+Events.on("hcrp-death:locked", (value) => {
+  deathLocked = Boolean(value);
+  if (deathLocked && view !== null) destroyView();
+});
+
 Events.on("hcrp-admin:open", (payload) => {
+  if (deathLocked) return;
   pendingSnapshot = payload;
 
   if (view !== null) {
@@ -131,7 +139,40 @@ Events.on("hcrp-admin:applySpellPolicy", (payload) => {
   } catch (error) {
     console.error(`[${RESOURCE_NAME}] Falha ao aplicar Spells.setPolicy.`, error);
   }
+  applyWandLock(/** @type {any} */ (data).noWand === true);
 });
+
+// ---------------------------------------------------------------------------
+// Sem varinha (personagem novo ate comprar uma): varinha guardada e nada de
+// feitico, mira ou Protego (o Protego fica trancado pela politica de magias).
+// ---------------------------------------------------------------------------
+
+let noWand = false;
+
+/** @param {boolean} locked */
+function applyWandLock(locked) {
+  noWand = locked;
+  try {
+    LocalPlayer.setCastingEnabled(!locked);
+    LocalPlayer.setAimEnabled(!locked);
+  } catch (error) {
+    console.warn(`[${RESOURCE_NAME}] Falha ao travar os feiticos sem varinha.`, error);
+  }
+  if (locked) stowWand();
+}
+
+function stowWand() {
+  try {
+    if (LocalPlayer.wand.isEquipped()) LocalPlayer.wand.unequip();
+  } catch {
+    // Sem corpo ainda (carregando).
+  }
+}
+
+// O jogo pode sacar a varinha sozinho (combate, cena): guarda de novo.
+setInterval(() => {
+  if (noWand) stowWand();
+}, 2000);
 
 Events.on("hcrp-admin:setSpellSlot", (payload) => {
   if (!payload || typeof payload !== "object") return;

@@ -5,7 +5,9 @@
       "id": "ollivander",
       "characterId": "GerboldOllivander",
       "fallbackCharacterId": "T3TownspersonMale3",
-      "nativeNames": ["GerboldOllivander"],
+      "nativeNames": [
+        "GerboldOllivander"
+      ],
       "shop": "wands",
       "label": "Gerbold Ollivander",
       "shopName": "Ollivanders",
@@ -19,7 +21,9 @@
       "id": "weekes",
       "characterId": "AlbieWeekes",
       "fallbackCharacterId": "T3TownspersonMale5",
-      "nativeNames": ["AlbieWeekes"],
+      "nativeNames": [
+        "AlbieWeekes"
+      ],
       "shop": "brooms",
       "label": "Albie Weekes",
       "shopName": "Spintwitches",
@@ -33,7 +37,9 @@
       "id": "pippin",
       "characterId": "PercivalPippin",
       "fallbackCharacterId": "T3TownspersonMale7",
-      "nativeNames": ["PercivalPippin"],
+      "nativeNames": [
+        "PercivalPippin"
+      ],
       "host": "native",
       "shop": "potions",
       "label": "Percival Pippin",
@@ -48,7 +54,11 @@
       "id": "penny",
       "characterId": "T3TownspersonFemale4",
       "fallbackCharacterId": "T3TownspersonMale3",
-      "nativeNames": ["Penny", "Arn", "MarianneMoffett"],
+      "nativeNames": [
+        "Penny",
+        "Arn",
+        "MarianneMoffett"
+      ],
       "shop": "food",
       "label": "Penny",
       "shopName": "Three Broomsticks",
@@ -56,6 +66,67 @@
       "description": "Cerveja amanteigada, tortas e tudo o que um estudante faminto precisa.",
       "prompt": "Abrir loja de comidas e bebidas",
       "yaw": 180,
+      "areaId": "Overland"
+    },
+    {
+      "id": "trapobelo",
+      "characterId": "auto",
+      "fallbackCharacterId": "T3TownspersonFemale4",
+      "nativeNames": [],
+      "anchor": {
+        "x": 391995,
+        "y": -519283,
+        "z": -82065,
+        "radius": 300
+      },
+      "shop": "roupas",
+      "label": "Atendente do Trapobelo",
+      "shopName": "Trapobelo Moda Mágica",
+      "subtitle": "Roupas, capas e acessórios",
+      "description": "Vista-se como um bruxo de Hogsmeade. Cada peça vai para o seu inventário, de onde você veste e tira.",
+      "prompt": "Abrir loja de roupas",
+      "yaw": 180,
+      "areaId": "Overland"
+    },
+    {
+      "id": "madeixas",
+      "kind": "salon",
+      "characterId": "auto",
+      "fallbackCharacterId": "T3TownspersonFemale4",
+      "nativeNames": [
+        "CalliopeSnelling",
+        "CaliopeSnelling",
+        "Calliope_Snelling",
+        "MadamSnelling"
+      ],
+      "shop": "salon",
+      "label": "Caliope Snelling",
+      "shopName": "Empório das Madeixas",
+      "subtitle": "Salão de beleza de Hogsmeade",
+      "description": "Cabelo, cor, barba, sobrancelhas, olhos e óculos.",
+      "prompt": "Abrir salao de beleza",
+      "yaw": 180,
+      "areaId": "Overland"
+    },
+    {
+      "id": "cacador",
+      "kind": "sell",
+      "characterId": "T3TownspersonMale7",
+      "fallbackCharacterId": "T3TownspersonMale3",
+      "nativeNames": [],
+      "position": {
+        "x": 387983,
+        "y": -509267,
+        "z": -83581,
+        "yaw": -163
+      },
+      "shop": "criaturas",
+      "label": "Caçador de Criaturas",
+      "shopName": "Troféus de Criaturas",
+      "subtitle": "Compra itens de criaturas e de coleta",
+      "description": "Traga presas, ovos, cogumelos, pedras da lua e outros achados. Paga em galeões na hora.",
+      "prompt": "Vender itens de criaturas e coleta",
+      "yaw": -163,
       "areaId": "Overland"
     }
   ]

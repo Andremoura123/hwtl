@@ -293,6 +293,8 @@ function openView() {
     const stinger = ceremony && ceremony.house ? HOUSE_STINGERS[/** @type {keyof typeof HOUSE_STINGERS} */ (ceremony.house)] : "";
     if (stinger) playMusic(stinger);
     else playSound("result");
+    // A capa troca para a da casa junto com o anuncio.
+    if (ceremony) Events.emitServer("hcrp-houses:reveal", { sessionId: ceremony.sessionId });
   });
   return true;
 }
@@ -366,7 +368,7 @@ function playSitClip(clips) {
       // Proxima animacao.
     }
   }
-  console.warn(`[${RESOURCE_NAME}] Nenhuma animacao de sentar aceita. Use /cadeira animacao <caminho>.`);
+  console.warn(`[${RESOURCE_NAME}] Nenhuma animacao de sentar aceita (ajuste sitClip em sorting-chair.json).`);
   return "";
 }
 
@@ -479,133 +481,3 @@ tryNative("ouvir o fim da ancoragem", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Modelos de cadeira do proprio jogo, para a cadeira da cerimonia
-// ---------------------------------------------------------------------------
-
-/** Prioridade: trono > cadeira > banquinho > banco > assento. */
-const CHAIR_PATTERNS = [/throne/i, /chair/i, /stool/i, /bench/i, /seat/i];
-
-/** @param {string} text */
-function chairRank(text) {
-  for (let i = 0; i < CHAIR_PATTERNS.length; i += 1) {
-    if (CHAIR_PATTERNS[i].test(text)) return i;
-  }
-  return -1;
-}
-
-/**
- * Caminho de malha utilizavel pelo WorldObject.create ("/Game/Dir/SM_X.SM_X").
- * Aceita "StaticMesh'/Game/...'" e completa o ".Nome" quando falta.
- * @param {unknown} raw
- */
-function cleanMeshPath(raw) {
-  if (typeof raw !== "string") return "";
-  let path = raw.trim();
-  const quoted = /'([^']+)'/.exec(path);
-  if (quoted) path = quoted[1];
-  if (!/^\/[A-Za-z0-9_]+\/[A-Za-z0-9_\/.\-]+$/.test(path)) return "";
-  const last = path.slice(path.lastIndexOf("/") + 1);
-  if (!last.includes(".")) path = `${path}.${last}`;
-  return path;
-}
-
-/**
- * Moveis de sentar perto do jogador, do mais adequado ao menos adequado.
- * Junta os assentos do jogo (LevelObjects.seats) e os objetos do cenario
- * cuja malha tem nome de cadeira (LevelObjects.near).
- * @param {number} limit
- * @returns {Array<{ path: string, name: string, dist: number }>}
- */
-function findChairModels(limit) {
-  /** @type {Map<string, { path: string, name: string, dist: number, rank: number }>} */
-  const found = new Map();
-  /** @param {unknown} raw @param {string} text @param {number} dist */
-  const add = (raw, text, dist) => {
-    const path = cleanMeshPath(raw);
-    if (!path) return;
-    const rank = chairRank(`${text} ${path}`);
-    if (rank < 0) return;
-    const distance = Math.round(Number(dist) || 0);
-    const previous = found.get(path);
-    if (previous && previous.dist <= distance) return;
-    const name = path.slice(path.lastIndexOf("/") + 1).split(".")[0];
-    found.set(path, { path, name, dist: distance, rank });
-  };
-
-  try {
-    for (const seat of LevelObjects.seats({ radius: 20000, limit: 200 })) {
-      if (!seat.bed && seat.prop) add(seat.prop, String(seat.kind || ""), seat.dist);
-    }
-  } catch {
-    // Sem assentos carregados.
-  }
-  try {
-    for (const object of LevelObjects.near({ radius: 20000, instances: true, limit: 500 })) {
-      const dist = Number(object.distance) || 0;
-      if (object.mesh) add(object.mesh, String(object.actor || ""), dist);
-      for (const group of object.instanced || []) {
-        if (group && group.mesh) add(group.mesh, String(group.component || ""), dist);
-      }
-    }
-  } catch {
-    // Sem objetos carregados.
-  }
-
-  return Array.from(found.values())
-    .sort((a, b) => a.rank - b.rank || a.dist - b.dist)
-    .slice(0, Math.max(1, limit))
-    .map(({ path, name, dist }) => ({ path, name, dist }));
-}
-
-// /cadeira procurar: lista os modelos de cadeira por perto para escolher pelo numero.
-Events.on("hcrp-houses:scanModels", (payload) => {
-  const data = parse(payload);
-  if (!data || typeof data.token !== "string") return;
-  Events.emitServer("hcrp-houses:scanResult", { token: data.token, models: findChairModels(10) });
-});
-
-// ---------------------------------------------------------------------------
-// /cadeira definir: mede o chao e procura o modelo da cadeira nativa mais proxima
-// ---------------------------------------------------------------------------
-
-Events.on("hcrp-houses:probe", (payload) => {
-  const data = parse(payload);
-  if (!data || typeof data.token !== "string") return;
-
-  let position = null;
-  let rotation = null;
-  try {
-    position = LocalPlayer.getPosition();
-    rotation = LocalPlayer.getRotation();
-  } catch {
-    position = null;
-  }
-  if (!position) return;
-
-  // Chao logo abaixo dos pes (a posicao do jogador e o centro da capsula).
-  let floorZ = position.z - 90;
-  try {
-    const hit = World.lineTrace(
-      { x: position.x, y: position.y, z: position.z + 20 },
-      { x: position.x, y: position.y, z: position.z - 400 },
-      { objectTypes: ["worldStatic"] }
-    );
-    if (hit && hit.impactPoint && Number.isFinite(hit.impactPoint.z)) floorZ = hit.impactPoint.z;
-  } catch {
-    // Fica a estimativa.
-  }
-
-  // Modelo: o movel de sentar mais proximo (cadeira, trono, banquinho ou banco).
-  const found = findChairModels(1);
-  const model = found.length ? found[0].path : "";
-
-  Events.emitServer("hcrp-houses:probeResult", {
-    token: data.token,
-    x: position.x,
-    y: position.y,
-    z: floorZ,
-    yaw: rotation ? rotation.yaw : 0,
-    model,
-  });
-});

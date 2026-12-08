@@ -20,10 +20,17 @@
 
     <!-- Legenda do Chapeu -->
     <section id="dialogue" class="dialogue" aria-live="polite" hidden>
-      <p class="speaker">Chapéu Seletor</p>
-      <p id="speech" class="speech"></p>
-      <ol id="options" class="options" hidden></ol>
-      <p id="hint" class="hint" hidden>Escolha uma resposta (clique ou teclas 1 a 4).</p>
+      <!-- Pergaminho com a fala; as respostas saem num balao logo abaixo. -->
+      <div class="scroll">
+        <p class="speaker">Chapéu Seletor</p>
+        <p id="speech" class="speech"></p>
+      </div>
+      <div class="balloon">
+        <div class="balloon-body">
+          <ol id="options" class="options" hidden></ol>
+          <p id="hint" class="hint" hidden>Clique ou use as teclas 1 a 4</p>
+        </div>
+      </div>
     </section>
 
     <!-- Resultado: brasao da casa -->

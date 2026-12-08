@@ -8,7 +8,7 @@
     "clientScripts": ["client/main.js"],
     "files": ["ui/**"],
     "exports": ["escmenu"],
-    "resourceDependencies": ["hcrp-core", "hcrp-economy"],
+    "resourceDependencies": ["hcrp-core", "hcrp-economy", "hcrp-death"],
     "errorBehavior": "stop"
   }
 }

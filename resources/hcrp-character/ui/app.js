@@ -26,6 +26,8 @@ const NAME_PATTERN = /^[\p{L}][\p{L}'\-]{1,15}$/u;
 /** @type {{ schema: any, state: any, categories: string[] }} */
 const creator = { schema: null, state: null, categories: [] };
 let locked = false;
+/** Salao de beleza (Emporio das Madeixas): sem nome, com confirmar/cancelar. */
+let salonMode = false;
 
 /** @param {unknown} raw */
 function parseDetail(raw) {
@@ -107,6 +109,12 @@ function renderOptions() {
 
 function submitCreate() {
   if (locked) return;
+  if (salonMode) {
+    locked = true;
+    /** @type {HTMLButtonElement} */ ($("createBtn")).disabled = true;
+    send("hcrp-character:salon-confirm", {});
+    return;
+  }
   const firstName = /** @type {HTMLInputElement} */ ($("firstName")).value.trim();
   const lastName = /** @type {HTMLInputElement} */ ($("lastName")).value.trim();
   if (!NAME_PATTERN.test(firstName) || !NAME_PATTERN.test(lastName)) {
@@ -170,7 +178,21 @@ window.addEventListener("hcrp-character:show", (event) => {
   const data = parseDetail(/** @type {CustomEvent} */ (event).detail);
   if (!data) return;
   locked = false;
-  if (data.mode === "select" && data.panel) {
+  salonMode = data.mode === "salon";
+  /** @type {HTMLButtonElement} */ ($("createBtn")).disabled = false;
+  $("namesBlock").hidden = salonMode;
+  $("cancelBtn").hidden = !salonMode;
+  $("formError").textContent = "";
+  if (salonMode) {
+    const salon = data.salon || {};
+    $("screenEyebrow").textContent = salon.title || "Salão de Beleza";
+    $("screenTitle").textContent = "Mude o seu visual";
+    $("createEyebrow").textContent = salon.subtitle || "Salão de beleza";
+    $("createHeading").textContent = "Salão de Beleza";
+    $("createBtn").textContent = "Confirmar visual";
+    $("createPanel").hidden = false;
+    $("selectPanel").hidden = true;
+  } else if (data.mode === "select" && data.panel) {
     $("screenTitle").textContent = "Escolha o Bruxo(a)";
     $("selectPanel").hidden = false;
     $("createPanel").hidden = true;
@@ -200,6 +222,18 @@ window.addEventListener("hcrp-character:error", (event) => {
 });
 
 $("createBtn").addEventListener("click", submitCreate);
+$("cancelBtn").addEventListener("click", () => {
+  if (!salonMode || locked) return;
+  locked = true;
+  send("hcrp-character:salon-cancel", {});
+});
+window.addEventListener("keydown", (event) => {
+  if (salonMode && !locked && /** @type {KeyboardEvent} */ (event).key === "Escape") {
+    event.preventDefault();
+    locked = true;
+    send("hcrp-character:salon-cancel", {});
+  }
+});
 $("continueBtn").addEventListener("click", () => {
   /** @type {HTMLButtonElement} */ ($("continueBtn")).disabled = true;
   send("hcrp-character:continue", {});

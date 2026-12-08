@@ -95,6 +95,8 @@ const POSITION_TRACK_DELAY_MS = 3000;
  * @property {number} matricula Numero de matricula na Academia (1, 2, 3... por ordem de cadastro)
  * @property {Array<Record<string, unknown>>} nativeInventory Linhas do inventario nativo (o runtime nao guarda entre conexoes)
  * @property {{ created: boolean, firstName: string, lastName: string, look: any, bloodline: string|null, revealed: boolean, level: number, knowledge: number, talentPoints: number, trait: string|null }} character
+ * @property {number} [starterKitAt] Quando o kit inicial foi entregue (0/ausente = nunca)
+ * @property {boolean} [hasWand] Ja comprou uma varinha (personagem novo comeca sem e nao lanca feiticos)
  */
 
 /** @type {CoreConfig} */
@@ -164,6 +166,18 @@ const TALENTS = [
 
 /** Local onde todo personagem novo nasce (id em config.spawnLocations). */
 const NEW_CHARACTER_SPAWN_ID = "expresso";
+
+/**
+ * Kit inicial: itens do catalogo RP (hcrp-economy/catalog.json) entregues UMA
+ * vez, quando o personagem e criado. Para mudar, edite esta lista.
+ */
+const STARTER_KIT = [
+  { itemId: "pao_hogwarts", quantity: 3 },
+  { itemId: "agua_fresca", quantity: 3 },
+  { itemId: "pocao_cura", quantity: 2 },
+];
+/** Maior pilha de um item RP (mesmo limite da loja). */
+const STARTER_KIT_MAX_STACK = 99;
 /** Espera maxima pelo look salvo (playerAppearanceChanged) apos o jogador criar. */
 const LOOK_WAIT_MS = 3000;
 /** Espera apos o jogador chegar ao spawn antes de mostrar a revelacao. */
@@ -853,6 +867,8 @@ function ensureProfile(player) {
       matricula: nextMatricula(),
       character: null,
       nativeInventory: [],
+      // Personagem novo chega sem varinha: compra na loja de Varinhas.
+      hasWand: false,
     };
     data.players[key] = profile;
     dirty = true;
@@ -875,6 +891,11 @@ function ensureProfile(player) {
   profile.thirst = clampInt(profile.thirst, 0, 100, 100);
   if (!Array.isArray(profile.nativeInventory)) profile.nativeInventory = [];
   ensureCharacter(profile);
+  // Perfis de antes da regra da varinha: quem ja tinha personagem fica com ela.
+  if (typeof profile.hasWand !== "boolean") {
+    profile.hasWand = profile.character.created === true;
+    dirty = true;
+  }
 
   return profile;
 }
@@ -1398,6 +1419,8 @@ Events.on("playerDisconnect", (player) => {
   worldLoaded.delete(player.id);
   clearCharacterFlow(player.id);
   inventoryReady.delete(player.id);
+  deathLocked.delete(player.id);
+  spawnPickers.delete(player.id);
 
   dirty = true;
 
@@ -1545,6 +1568,72 @@ const worldLoaded = new Set();
  */
 const positionTracked = new Set();
 
+// ---------------------------------------------------------------------------
+// Trava de morte (usada pelo hcrp-death)
+// ---------------------------------------------------------------------------
+// Enquanto o jogador esta morto, TODOS os resources recusam chat, comandos,
+// inventario, menus e lojas no servidor (o cliente tambem bloqueia, mas nao
+// confiamos nele). O estado vive aqui porque todo resource ja depende do core.
+
+/** @type {Set<number>} */
+const deathLocked = new Set();
+
+/**
+ * @param {Player} player
+ * @param {boolean} locked
+ */
+function setDeathLocked(player, locked) {
+  if (!player) return;
+  if (locked) deathLocked.add(player.id);
+  else deathLocked.delete(player.id);
+}
+
+/**
+ * O jogador esta morto (tela de morte ativa)? Resources usam isto para recusar acoes.
+ * @param {Player} player
+ * @returns {boolean}
+ */
+function isDeathLocked(player) {
+  return Boolean(player) && deathLocked.has(player.id);
+}
+
+/**
+ * Escolha de spawn aberta por outro resource (ex.: depois de desistir na tela
+ * de morte). O jogador so pode escolher os locais do config (nunca "last") e
+ * a escolha vai para o callback em vez do teleporte normal.
+ * @type {Map<number, (location: { id: string, x: number, y: number, z: number, yaw: number }) => void>}
+ */
+const spawnPickers = new Map();
+
+/**
+ * Abre a tela de spawn sem a "Ultima localizacao" e entrega o local escolhido ao callback.
+ * @param {Player} player
+ * @param {(location: { id: string, x: number, y: number, z: number, yaw: number }) => void} onSelect
+ * @returns {boolean}
+ */
+function openSpawnPicker(player, onSelect) {
+  if (!player || !player.connected || typeof onSelect !== "function") return false;
+  const profile = ensureProfile(player);
+  const character = profile.character && profile.character.created ? profile.character : null;
+  spawnPickers.set(player.id, onSelect);
+  // Uma escolha de spawn normal pendente perde a vez: so vale a do picker.
+  spawnPending.delete(player.id);
+  player.emit(
+    "hcrp-spawn:open",
+    JSON.stringify({
+      characterName: character ? `${character.firstName} ${character.lastName}`.trim() : player.nickname,
+      locations: config.spawnLocations.map((loc) => ({ id: loc.id, label: loc.label, x: loc.x, y: loc.y, z: loc.z, yaw: loc.yaw })),
+      lastPosition: null,
+    })
+  );
+  return true;
+}
+
+/** @param {Player} player */
+function cancelSpawnPicker(player) {
+  if (player) spawnPickers.delete(player.id);
+}
+
 /**
  * Posicao atual do jogador, so se estiver no mapa aberto (Overland). Em
  * mapas separados (masmorras, interiores) as coordenadas nao valem no mapa
@@ -1652,6 +1741,65 @@ function resolveSpawnLocation(player, locationId) {
 }
 
 /**
+ * Gancho de entrada (usado pelo hcrp-death): ao "Voltar ao Mundo Bruxo" decide
+ * se o jogador vai direto a um ponto ({ location }) ou se a tela de spawn abre
+ * sem a "Ultima localizacao" ({ hideLast: true }). null = fluxo normal.
+ * @type {((player: Player) => ({ location?: { id: string, x: number, y: number, z: number, yaw: number }, hideLast?: boolean } | null)) | null}
+ */
+let spawnInterceptor = null;
+
+/** @param {any} fn */
+function setSpawnInterceptor(fn) {
+  spawnInterceptor = typeof fn === "function" ? fn : null;
+  return true;
+}
+
+/**
+ * Ja tem varinha (comprou na loja)? Sem varinha nao lanca nada.
+ * @param {Player} player
+ */
+function hasWand(player) {
+  return ensureProfile(player).hasWand === true;
+}
+
+/**
+ * Marca (ou tira) a varinha do personagem e avisa os outros resources.
+ * @param {Player} player
+ * @param {boolean} value
+ */
+function setWandOwned(player, value) {
+  const profile = ensureProfile(player);
+  const next = Boolean(value);
+  if (profile.hasWand !== next) {
+    profile.hasWand = next;
+    dirty = true;
+    saveData();
+  }
+  try {
+    Events.emit("hcrp-core:wandChanged", player, next);
+  } catch (error) {
+    console.warn(`[${RESOURCE_NAME}] Falha ao avisar a varinha de ${player.nickname}.`, error);
+  }
+  return true;
+}
+
+/**
+ * Esquece a "Ultima localizacao" do jogador (ex.: saiu morto = desistiu) e nao
+ * grava a posicao de saida desta conexao.
+ * @param {Player} player
+ */
+function forgetLastPosition(player) {
+  positionTracked.delete(player.id);
+  const profile = ensureProfile(player);
+  if (profile.lastPosition) {
+    profile.lastPosition = null;
+    dirty = true;
+    saveData();
+  }
+  return true;
+}
+
+/**
  * Teleporta o jogador e registra o resultado (status 0 = sucesso).
  * @param {Player} player
  * @param {{ id: string, x: number, y: number, z: number, yaw: number }} location
@@ -1668,6 +1816,12 @@ function teleportToSpawn(player, location) {
       // o cliente do hcrp-spawn pode tirar a tela preta.
       player.emit("hcrp-spawn:arrived", JSON.stringify({ ok: completion.status === 0 }));
       showRevealIfNeeded(player);
+      // Outros resources (ex.: hcrp-death) sabem que o jogador chegou ao mundo.
+      try {
+        Events.emit("hcrp-core:spawned", player, location.id, completion.status);
+      } catch (error) {
+        console.warn(`[${RESOURCE_NAME}] Falha ao avisar o spawn de ${nickname}.`, error);
+      }
       if (completion.status === 0) {
         console.log(`[${RESOURCE_NAME}] ${nickname} spawnou em ${location.id}.`);
         return;
@@ -1726,6 +1880,30 @@ Events.on("loadingFinished", (player) => {
 // handlers registrados com Events.onClient (namespace isolado). Com Events.on
 // o servidor nunca recebia a escolha e o jogador ficava parado no spawn padrao.
 Events.onClient("hcrp-spawn:select", (player, payload) => {
+  // Tela aberta por outro resource (openSpawnPicker): so locais do config.
+  const picker = spawnPickers.get(player.id);
+  if (picker) {
+    /** @type {any} */
+    let picked = payload;
+    if (typeof picked === "string") {
+      try {
+        picked = JSON.parse(picked);
+      } catch {
+        picked = null;
+      }
+    }
+    const pickedId = picked && typeof picked.locationId === "string" ? picked.locationId.trim() : "";
+    const configLoc = config.spawnLocations.find((loc) => loc.id === pickedId);
+    if (!configLoc) return;
+    spawnPickers.delete(player.id);
+    try {
+      picker({ id: configLoc.id, x: configLoc.x, y: configLoc.y, z: configLoc.z, yaw: configLoc.yaw });
+    } catch (error) {
+      console.error(`[${RESOURCE_NAME}] Falha ao aplicar o spawn escolhido por ${player.nickname}.`, error);
+    }
+    return;
+  }
+
   if (!spawnPending.has(player.id)) {
     console.warn(`[${RESOURCE_NAME}] ${player.nickname} enviou hcrp-spawn:select sem tela de spawn aberta; ignorado.`);
     return;
@@ -1947,9 +2125,17 @@ function finalizeCharacter(player, look) {
     trait: null,
     revealed: false,
   };
+  // Personagem novo comeca sem varinha (e sem magias: ver hcrp-core:characterCreated).
+  profile.hasWand = false;
   dirty = true;
   saveData();
   notifyProfileChanged(player);
+  // hcrp-admin e hcrp-escmenu apagam as magias liberadas/equipadas da conta.
+  try {
+    Events.emit("hcrp-core:characterCreated", player);
+  } catch (error) {
+    console.warn(`[${RESOURCE_NAME}] Falha ao avisar o personagem novo de ${player.nickname}.`, error);
+  }
 
   player.emit("hcrp-character:close", "{}");
   characterFlow.delete(player.id);
@@ -1958,7 +2144,60 @@ function finalizeCharacter(player, look) {
   console.log(
     `[${RESOURCE_NAME}] ${player.nickname} criou o personagem ${flow.firstName} ${flow.lastName}.`
   );
+  giveStarterKit(player);
   handleSpawnSelection(player, NEW_CHARACTER_SPAWN_ID);
+}
+
+/**
+ * Entrega o kit inicial uma unica vez por perfil. A marca (starterKitAt) e
+ * gravada junto com os itens, antes de salvar: reconectar, trocar de mapa ou
+ * recriar o personagem nao entrega de novo.
+ * @param {Player} player
+ */
+function giveStarterKit(player) {
+  const profile = ensureProfile(player);
+  if (Number(profile.starterKitAt) > 0) return;
+
+  // Confere os itens no catalogo da loja (se o hcrp-economy estiver ativo).
+  /** @type {Set<string>|null} */
+  let known = null;
+  try {
+    const economy = /** @type {any} */ (Imports.get("hcrp-economy")).economy;
+    if (economy && typeof economy.getCatalog === "function") {
+      known = new Set(economy.getCatalog().map((/** @type {any} */ item) => item.id));
+    }
+  } catch {
+    known = null;
+  }
+
+  /** @type {string[]} */
+  const given = [];
+  for (const entry of STARTER_KIT) {
+    if (known && !known.has(entry.itemId)) {
+      console.warn(`[${RESOURCE_NAME}] kit inicial: ${entry.itemId} nao existe no catalogo; ignorado.`);
+      continue;
+    }
+    const current = Math.max(0, Math.trunc(Number(profile.items[entry.itemId]) || 0));
+    const room = Math.max(0, STARTER_KIT_MAX_STACK - current);
+    const quantity = Math.min(room, entry.quantity);
+    if (quantity <= 0) continue;
+    profile.items[entry.itemId] = current + quantity;
+    given.push(`${quantity}x ${entry.itemId}`);
+  }
+
+  profile.starterKitAt = Date.now();
+  dirty = true;
+  saveData();
+  notifyProfileChanged(player);
+  console.log(`[${RESOURCE_NAME}] kit inicial entregue a ${player.nickname}: ${given.join(", ") || "nada (sem espaco)"}.`);
+  try {
+    Chat.sendToPlayer(player, "Voce recebeu o kit inicial: 3 paes, 3 aguas e 2 pocoes de cura. Veja no inventario (ESC).", {
+      author: "Hogwarts RP",
+      color: 0xd4af37ff,
+    });
+  } catch {
+    // Jogador saindo.
+  }
 }
 
 /**
@@ -2045,9 +2284,37 @@ Events.onClient("hcrp-character:continue", (player) => {
   characterFlow.delete(player.id);
   pendingSpawnData.delete(player.id);
 
+  /** @type {any} */
+  let decision = null;
+  try {
+    decision = spawnInterceptor ? spawnInterceptor(player) : null;
+  } catch (error) {
+    console.error(`[${RESOURCE_NAME}] Falha no gancho de entrada para ${player.nickname}.`, error);
+    decision = null;
+  }
+
+  // Ponto imposto (ex.: voltou morto depois de o servidor reiniciar): sem tela de spawn.
+  const forced = decision && decision.location;
+  if (forced && [forced.x, forced.y, forced.z].every((value) => Number.isFinite(Number(value)))) {
+    const location = {
+      id: String(forced.id || "imposto"),
+      x: Number(forced.x),
+      y: Number(forced.y),
+      z: Number(forced.z),
+      yaw: Number(forced.yaw) || 0,
+    };
+    player.emit("hcrp-character:close", "{}");
+    if (isWorldLoaded(player)) teleportToSpawn(player, location);
+    else pendingTeleports.set(player.id, location);
+    console.log(`[${RESOURCE_NAME}] ${player.nickname} volta direto para ${location.id} (${location.x}, ${location.y}, ${location.z}).`);
+    return;
+  }
+
+  const data = /** @type {any} */ (spawnData || { locations: [], lastPosition: null });
+  if (decision && decision.hideLast) data.lastPosition = null;
   spawnPending.add(player.id);
   player.emit("hcrp-character:close", "{}");
-  player.emit("hcrp-spawn:open", JSON.stringify(spawnData || { locations: [], lastPosition: null }));
+  player.emit("hcrp-spawn:open", JSON.stringify(data));
 });
 
 // ---------------------------------------------------------------------------
@@ -2056,6 +2323,12 @@ Events.onClient("hcrp-character:continue", (player) => {
 
 Exports.register("store", {
   getConfig: () => config,
+  setSpawnInterceptor,
+  forgetLastPosition,
+  hasWand,
+  setWandOwned,
+  /** Ja esta jogando (passou da tela de personagem e chegou ao mundo)? */
+  isInWorld: (/** @type {Player} */ player) => Boolean(player) && positionTracked.has(player.id),
   ensureProfile,
   getProfile,
   getPublicProfile,
@@ -2088,6 +2361,11 @@ Exports.register("store", {
   transferGalleons,
   addItem,
   removeItem,
+  // Morte (hcrp-death)
+  setDeathLocked,
+  isDeathLocked,
+  openSpawnPicker,
+  cancelSpawnPicker,
   saveNow: () => {
     dirty = true;
     saveData();

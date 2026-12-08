@@ -105,6 +105,15 @@ function sendNearby(sender, text, options) {
   }
 }
 
+/** @param {Player} player */
+function isDeathLocked(player) {
+  try {
+    return typeof core.isDeathLocked === "function" && Boolean(core.isDeathLocked(player));
+  } catch {
+    return false;
+  }
+}
+
 Events.on("resourceStart", (resourceName) => {
   if (resourceName !== RESOURCE_NAME) return;
 
@@ -120,6 +129,11 @@ Events.on("playerDisconnect", (player) => {
 });
 
 Events.on("chatMessage", (player, message) => {
+  // Morto nao fala (o cliente tambem bloqueia, mas quem manda e o servidor).
+  if (isDeathLocked(player)) {
+    player.sendChat("Voce esta inconsciente e nao pode falar.");
+    return;
+  }
   const text = String(message || "").trim();
   if (!text) return;
 
@@ -135,6 +149,11 @@ Events.on("chatMessage", (player, message) => {
 });
 
 Events.on("chatCommand", (player, message, command, args) => {
+  // Morto nao usa nenhum comando; este e o unico aviso (os outros resources so ignoram).
+  if (isDeathLocked(player)) {
+    player.sendChat("Voce esta inconsciente: comandos bloqueados.");
+    return;
+  }
   const cmd = command.toLowerCase();
 
   if (cmd !== "me" && cmd !== "do" && cmd !== "ooc") return;

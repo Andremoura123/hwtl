@@ -1,0 +1,19 @@
+Icones das roupas do jogo
+=========================
+
+Fonte: https://github.com/denizwp/hogwarts-icons (pasta icons/items/gear).
+Sao icones do proprio Hogwarts Legacy (UI_T_GA_*), em .webp.
+
+Um arquivo por visual de roupa, nao por item:
+  Back_001_Common, Back_001_Rare...  ->  back_001.webp
+  (o id da roupa e <Slot>_<NNN>_<Raridade>; o visual e <slot>_<nnn>)
+
+Roupas com cor de casa tem tambem uma versao por casa:
+  back_001_gryffindor.webp, back_001_hufflepuff.webp,
+  back_001_ravenclaw.webp, back_001_slytherin.webp
+
+O arquivo sem casa e a versao masculina quando existe, senao a feminina.
+
+A lista das roupas do jogo e gerada pelo hcrp-escmenu ao ligar o servidor
+(ou com "hcrp:roupas" no console) em data/hogwarts-rp/roupas-nativas.csv.
+Sem icone no repositorio: Back_073 (usa o desenho generico).

@@ -1,0 +1,17 @@
+{
+  "_comment": "Configuracao do hcrp-death. Este arquivo NAO e enviado aos clientes. Reinicie o servidor apos editar. O bau no chao e um bau nativo do jogo, trancado e vazio; a coleta e pelo F.",
+  "giveUpDelaySeconds": 180,
+  "reviveCost": 50,
+  "reviveHealth": "max",
+  "medicCallCooldownSeconds": 60,
+  "bagLifetimeSeconds": 600,
+  "pickupRangeCm": 300,
+  "debugLogs": true,
+  "bagGroundOffsetCm": 90,
+  "bagLight": {
+    "color": "#ffcf7a",
+    "intensity": 2.5,
+    "radius": 160,
+    "heightCm": 60
+  }
+}

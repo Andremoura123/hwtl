@@ -1,0 +1,14 @@
+{
+  "name": "hcrp-death",
+  "version": "0.1.0",
+  "description": "Tela de morte, chamado de medbruxo, reviver por galeoes e baus de pertences no chao",
+  "author": "Hogwarts RP",
+  "mafiahub": {
+    "serverScripts": ["server/main.js"],
+    "clientScripts": ["client/main.js"],
+    "files": ["ui/**"],
+    "exports": ["death"],
+    "resourceDependencies": ["hcrp-core", "hcrp-economy"],
+    "errorBehavior": "stop"
+  }
+}

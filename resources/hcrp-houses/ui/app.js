@@ -53,7 +53,12 @@ const state = {
   finished: false,
   /** Atalho para pular a digitacao da linha atual. @type {(() => void)|null} */
   skip: null,
+  /** Cada abrir/fechar do balao de respostas invalida o fechamento anterior. */
+  balloonToken: 0,
 };
+
+/** Tempo do balao de respostas recolher (igual a transicao do CSS). */
+const BALLOON_CLOSE_MS = 380;
 
 /** @param {number} ms */
 function wait(ms) {
@@ -237,9 +242,15 @@ function readLines(raw) {
 }
 
 function hideOptions() {
-  els.options.hidden = true;
-  els.options.replaceChildren();
+  // O balao recolhe suave; as respostas so somem depois da animacao.
+  els.dialogue.classList.remove("has-options");
   els.hint.hidden = true;
+  const token = ++state.balloonToken;
+  setTimeout(() => {
+    if (token !== state.balloonToken) return;
+    els.options.hidden = true;
+    els.options.replaceChildren();
+  }, BALLOON_CLOSE_MS);
 }
 
 /** @param {Step} step */
@@ -263,9 +274,13 @@ function showOptions(step) {
       return item;
     })
   );
+  state.balloonToken += 1;
   els.options.hidden = false;
   els.hint.hidden = false;
-  requestAnimationFrame(() => els.options.classList.add("is-visible"));
+  requestAnimationFrame(() => {
+    els.dialogue.classList.add("has-options");
+    els.options.classList.add("is-visible");
+  });
 }
 
 /**
@@ -416,6 +431,13 @@ els.dialogue.addEventListener("click", (event) => {
 });
 
 window.addEventListener("keydown", (event) => {
+  // ESC: antes do resultado, levanta da cadeira (como o botao); depois, encerra a apresentacao.
+  if (event.key === "Escape") {
+    event.preventDefault();
+    if (!state.finished) send("hcrp-houses:leave");
+    else finish();
+    return;
+  }
   if (event.key === " ") {
     event.preventDefault();
     if (state.skip) state.skip();

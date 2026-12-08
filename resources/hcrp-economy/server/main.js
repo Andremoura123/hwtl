@@ -30,7 +30,10 @@ const CATALOG_FILE = path.join(SERVER_ROOT, "resources", RESOURCE_NAME, "catalog
 const VENDORS_FILE = path.join(SERVER_ROOT, "resources", RESOURCE_NAME, "vendors.json");
 const DATA_DIR = path.join(SERVER_ROOT, "data", RESOURCE_NAME);
 const VENDOR_POSITIONS_FILE = path.join(DATA_DIR, "vendor-positions.json");
-const CAPTURED_POSITIONS_FILE = path.join(DATA_DIR, "captured-positions.json");
+/** Itens que a loja de criaturas compra (precos por tipo de criatura). */
+const CREATURE_ITEMS_FILE = path.join(SERVER_ROOT, "resources", RESOURCE_NAME, "creature-items.json");
+/** Icones das roupas: ui/icons/gear/<slot>_<nnn>[_<casa>].webp (os mesmos do hcrp-escmenu). */
+const GEAR_ICON_DIR = path.join(SERVER_ROOT, "resources", RESOURCE_NAME, "ui", "icons", "gear");
 const VENDOR_KEY_PREFIX = "hcrp-vendor:";
 
 const COLOR_INFO = 0xf4ead6ff;
@@ -58,7 +61,7 @@ const core = Imports.get("hcrp-core").store;
  * @property {string[]} shops
  * @property {boolean} stackable
  * @property {boolean} consumable
- * @property {"heal"|"message"|"none"|"potion"|"wand"|"broom"|"mount"|"native"} effect
+ * @property {"heal"|"message"|"none"|"potion"|"wand"|"broom"|"mount"|"native"|"gear"} effect
  * @property {string} effectText
  * @property {string} potionEffect
  * @property {number} potionSeconds
@@ -68,6 +71,9 @@ const core = Imports.get("hcrp-core").store;
  * @property {string} mountId Id nativo da montaria voadora (ex.: HippogriffMount)
  * @property {string} nativeIcon Icone do jogo (arquivo em hcrp-escmenu/ui/icons/native, sem .png)
  * @property {string} nativeItemId Item do jogo entregue na compra (effect "native")
+ * @property {string} gearId Roupa do jogo vestida pelo inventario (effect "gear"), ex.: Outfit_002_Basic
+ * @property {string} gearSlot Parte do corpo da roupa: Head, Face, Neck, Hand, Back ou Outfit
+ * @property {string} gearIcon Visual da roupa (icons/gear/<gearIcon>.webp), ex.: outfit_002
  * @property {string} requires
  * @property {number} maxOwned
  * @property {number} weight
@@ -92,6 +98,13 @@ const core = Imports.get("hcrp-core").store;
  * @property {string} areaId
  * @property {"character"|"native"} host "native": nao cria NPC proprio; a loja
  *   fica no NPC nativo que ja esta no lugar (so o nome e o prompt sao nossos).
+ * @property {"shop"|"salon"|"sell"} kind "salon": o F abre o salao de beleza (hcrp-character)
+ *   em vez da loja do catalogo. "sell": a loja COMPRA itens do jogador (creature-items.json).
+ * @property {{ x: number, y: number, z: number, yaw: number } | null} position Posicao fixa
+ *   do vendors.json (vence a capturada).
+ * @property {{ x: number, y: number, z: number, radius: number } | null} anchor Ponto do
+ *   cliente em frente ao balcao. Para NPC sem nome conhecido: o cliente captura o NPC
+ *   nativo mais perto desse ponto e o nosso vendedor fica virado para ele.
  */
 
 /**
@@ -113,7 +126,30 @@ const core = Imports.get("hcrp-core").store;
  * @property {string} shopName
  * @property {string} subtitle
  * @property {string} description
+ * @property {"buy"|"sell"} mode "sell": loja que compra itens do jogador.
  */
+
+/**
+ * Item que a loja de criaturas compra.
+ * @typedef {Object} SellItem
+ * @property {string} itemId Id do item do jogo (inventario nativo)
+ * @property {string} name
+ * @property {string} creature Aba da loja (criatura ou "Coleta")
+ * @property {string} tier
+ * @property {string} tierLabel
+ * @property {number} price Galeoes por unidade
+ * @property {string} icon Arquivo em ui/icons/native (sem .png)
+ * @property {string} description
+ */
+
+/** @type {SellItem[]} */
+let sellItems = [];
+/** @type {Map<string, SellItem>} */
+let sellItemMap = new Map();
+/** Venda em andamento por jogador (uma por vez, contra duplicacao). @type {Map<number, number>} */
+const pendingSales = new Map();
+const SALE_TIMEOUT_MS = 10000;
+const MAX_SELL_QUANTITY = 9999;
 
 /** @type {CatalogItem[]} */
 let items = [];
@@ -132,6 +168,11 @@ let vendorEntities = new Map();
 const vendorLabels = new Map();
 /** @type {Map<number, ShopContext>} */
 const openShops = new Map();
+/** Quem esta no salao de beleza. @type {Map<number, { vendorId: string, at: number, saving: boolean, timer: any }>} */
+const salonSessions = new Map();
+/** Depois do "confirmar", espera o playerAppearanceChanged ate este tempo e entao le o visual direto. */
+const SALON_SAVE_WAIT_MS = 3000;
+const SALON_SESSION_MAX_MS = 30 * 60 * 1000;
 
 let started = false;
 const warnedVendorIds = new Set();
@@ -300,6 +341,35 @@ function playerTransform(player) {
   };
 }
 
+/** @type {Map<string, boolean>} */
+const gearIconCache = new Map();
+
+/**
+ * Nome do icone da roupa (sem .webp). Roupas com cor de casa usam a versao da
+ * casa do jogador quando ela existe.
+ * @param {CatalogItem} item
+ * @param {unknown} house
+ * @returns {string}
+ */
+function gearIconFile(item, house) {
+  if (!item || !item.gearIcon) return "";
+  const houseKey = typeof house === "string" ? house.toLowerCase().replace(/[^a-z]/g, "") : "";
+  if (houseKey) {
+    const name = `${item.gearIcon}_${houseKey}`;
+    if (!gearIconCache.has(name)) {
+      let exists = false;
+      try {
+        exists = fs.existsSync(path.join(GEAR_ICON_DIR, `${name}.webp`));
+      } catch {
+        exists = false;
+      }
+      gearIconCache.set(name, exists);
+    }
+    if (gearIconCache.get(name)) return name;
+  }
+  return item.gearIcon;
+}
+
 // ---------------------------------------------------------------------------
 // Catalogo
 // ---------------------------------------------------------------------------
@@ -340,9 +410,17 @@ function loadCatalog() {
         entry.effect === "wand" ||
         entry.effect === "broom" ||
         entry.effect === "mount" ||
-        entry.effect === "native"
+        entry.effect === "native" ||
+        entry.effect === "gear"
           ? entry.effect
           : "none";
+      // effect "gear": uma roupa do jogo; usar o item no inventario veste ou tira.
+      const gearMatch = /^(Head|Face|Neck|Hand|Back|Outfit)_(\d{3})_(Basic|Common|Rare|Epic|Legendary)$/.exec(
+        String(entry.gearId || ""),
+      );
+      if (effect === "gear" && !gearMatch) {
+        console.warn(`[${RESOURCE_NAME}] item ${id}: gearId invalido; a roupa nao podera ser vestida.`);
+      }
       // effect "native": a compra entrega um item do proprio jogo (ex.: a vassoura BroomAeromancer).
       const nativeItemId = /^[A-Za-z0-9_]{1,64}$/.test(String(entry.nativeItemId || "")) ? String(entry.nativeItemId) : "";
       if (effect === "native" && !nativeItemId) {
@@ -377,7 +455,12 @@ function loadCatalog() {
       }
 
       const stackable =
-        entry.stackable !== false && effect !== "wand" && effect !== "broom" && effect !== "mount" && effect !== "native";
+        entry.stackable !== false &&
+        effect !== "wand" &&
+        effect !== "broom" &&
+        effect !== "mount" &&
+        effect !== "native" &&
+        effect !== "gear";
       const mountKind = effect === "mount" && (entry.mountKind === "flying" || entry.mountKind === "broom") ? entry.mountKind : "";
       if (effect === "mount" && !mountKind) {
         console.warn(`[${RESOURCE_NAME}] item ${id}: mountKind invalido; o item nao podera ser usado.`);
@@ -402,6 +485,9 @@ function loadCatalog() {
         // Icone nativo: hcrp-escmenu/ui/icons/native/<nativeIcon>.png
         nativeIcon: cleanText(entry.nativeIcon).toLowerCase().replace(/[^a-z0-9]/g, ""),
         nativeItemId,
+        gearId: effect === "gear" && gearMatch ? gearMatch[0] : "",
+        gearSlot: effect === "gear" && gearMatch ? gearMatch[1] : "",
+        gearIcon: effect === "gear" && gearMatch ? `${gearMatch[1]}_${gearMatch[2]}`.toLowerCase() : "",
         requires,
         maxOwned: stackable ? MAX_STACK : 1,
         weight: Math.max(0, Math.min(1000, Number(entry.weight) || 0)),
@@ -422,6 +508,64 @@ function loadCatalog() {
     items = [];
     itemIds = new Set();
   }
+}
+
+// ---------------------------------------------------------------------------
+// Loja de criaturas: itens comprados e precos por tipo
+// ---------------------------------------------------------------------------
+
+function loadCreatureItems() {
+  /** @type {SellItem[]} */
+  const next = [];
+  try {
+    if (!fs.existsSync(CREATURE_ITEMS_FILE)) {
+      console.warn(`[${RESOURCE_NAME}] creature-items.json nao encontrado; a loja de criaturas fica vazia.`);
+    } else {
+      const raw = JSON.parse(fs.readFileSync(CREATURE_ITEMS_FILE, "utf8"));
+      const tiers = raw && typeof raw.tiers === "object" && raw.tiers ? raw.tiers : {};
+      const list = raw && Array.isArray(raw.items) ? raw.items : [];
+      const seen = new Set();
+      for (const entry of list) {
+        if (!entry || typeof entry !== "object") continue;
+        const itemId = cleanText(entry.itemId);
+        if (!/^[A-Za-z0-9_]{2,64}$/.test(itemId) || seen.has(itemId)) {
+          console.warn(`[${RESOURCE_NAME}] creature-items.json: itemId invalido ou repetido (${itemId || "vazio"}).`);
+          continue;
+        }
+        const tierKey = cleanText(entry.tier) || "normal";
+        const tier = tiers[tierKey] && typeof tiers[tierKey] === "object" ? tiers[tierKey] : null;
+        const price = tier ? Math.trunc(Number(tier.price)) : Number.NaN;
+        if (!Number.isFinite(price) || price < 1 || price > 1000000) {
+          console.warn(`[${RESOURCE_NAME}] creature-items.json: ${itemId} com tier "${tierKey}" sem preco valido; ignorado.`);
+          continue;
+        }
+        try {
+          if (!InventoryCatalog.get(itemId)) {
+            console.warn(`[${RESOURCE_NAME}] creature-items.json: ${itemId} nao existe no catalogo do jogo (confira o id).`);
+          }
+        } catch {
+          // Catalogo indisponivel: confia no arquivo.
+        }
+        seen.add(itemId);
+        next.push({
+          itemId,
+          name: cleanText(entry.name) || itemId,
+          // Aba da loja: "category" (ex.: Coleta) ou o nome da criatura.
+          creature: cleanText(entry.category) || cleanText(entry.creature) || "Criaturas",
+          tier: tierKey,
+          tierLabel: cleanText(tier && tier.label) || tierKey,
+          price,
+          icon: (cleanText(entry.icon) || itemId).toLowerCase().replace(/[^a-z0-9]/g, ""),
+          description: cleanText(entry.description),
+        });
+      }
+    }
+  } catch (error) {
+    console.error(`[${RESOURCE_NAME}] Falha ao ler creature-items.json; a loja de criaturas fica vazia.`, error);
+  }
+  sellItems = next;
+  sellItemMap = new Map(next.map((item) => [item.itemId, item]));
+  console.log(`[${RESOURCE_NAME}] loja de criaturas e coleta: ${sellItems.length} item(ns) comprado(s).`);
 }
 
 // ---------------------------------------------------------------------------
@@ -474,8 +618,28 @@ function loadVendors() {
           )
         : [];
 
-      if (nativeNames.length === 0) {
-        console.warn(`[${RESOURCE_NAME}] vendedor ${id}: sem nativeNames; a captura automatica nao funciona.`);
+      const rawAnchor = entry.anchor && typeof entry.anchor === "object" ? entry.anchor : null;
+      const anchor =
+        rawAnchor && isCoordinate(rawAnchor.x) && isCoordinate(rawAnchor.y) && isCoordinate(rawAnchor.z)
+          ? {
+              x: rawAnchor.x,
+              y: rawAnchor.y,
+              z: rawAnchor.z,
+              radius: clampInt(rawAnchor.radius, 50, 1000, 300),
+            }
+          : null;
+
+      const rawPosition = entry.position && typeof entry.position === "object" ? entry.position : null;
+      const position =
+        rawPosition && isCoordinate(rawPosition.x) && isCoordinate(rawPosition.y) && isCoordinate(rawPosition.z)
+          ? { x: rawPosition.x, y: rawPosition.y, z: rawPosition.z, yaw: normalizeYaw(rawPosition.yaw ?? entry.yaw) }
+          : null;
+      const rawKind = String(entry.kind || "").trim().toLowerCase();
+      /** @type {"shop"|"salon"|"sell"} */
+      const kind = rawKind === "salon" ? "salon" : rawKind === "sell" ? "sell" : "shop";
+
+      if (nativeNames.length === 0 && !anchor && !position && characterId !== "auto") {
+        console.warn(`[${RESOURCE_NAME}] vendedor ${id}: sem nativeNames em vendors.json.`);
       }
 
       nextVendors.push({
@@ -492,6 +656,9 @@ function loadVendors() {
         yaw: normalizeYaw(entry.yaw),
         areaId: cleanText(entry.areaId) || "Overland",
         host,
+        kind,
+        anchor,
+        position,
       });
       nextMap.set(id, nextVendors[nextVendors.length - 1]);
     }
@@ -509,7 +676,11 @@ function loadVendors() {
 function loadVendorPositions() {
   const next = new Map();
   try {
-    if (!fs.existsSync(VENDOR_POSITIONS_FILE)) return;
+    if (!fs.existsSync(VENDOR_POSITIONS_FILE)) {
+      // Sem capturas ainda: valem so as posicoes fixas do vendors.json.
+      applyFixedVendorPositions();
+      return;
+    }
     const raw = JSON.parse(fs.readFileSync(VENDOR_POSITIONS_FILE, "utf8"));
     const source =
       raw && typeof raw === "object" && raw.positions && typeof raw.positions === "object"
@@ -544,6 +715,24 @@ function loadVendorPositions() {
   } catch (error) {
     console.warn(`[${RESOURCE_NAME}] Falha ao ler as posicoes salvas dos vendedores.`, error);
   }
+  applyFixedVendorPositions();
+}
+
+/** Posicao fixa do vendors.json ("position") sempre vence a capturada. */
+function applyFixedVendorPositions() {
+  for (const vendor of vendors) {
+    if (!vendor.position) continue;
+    vendorPositions.set(vendor.id, {
+      x: vendor.position.x,
+      y: vendor.position.y,
+      z: vendor.position.z,
+      yaw: vendor.position.yaw,
+      areaId: vendor.areaId,
+      // Sem nome nativo: nenhum NPC do jogo e excluido por causa deste vendedor.
+      nativeName: "",
+      capturedAt: "vendors.json",
+    });
+  }
 }
 
 function saveVendorPositions() {
@@ -556,43 +745,6 @@ function saveVendorPositions() {
     return true;
   } catch (error) {
     console.error(`[${RESOURCE_NAME}] Falha ao salvar as posicoes dos vendedores.`, error);
-    return false;
-  }
-}
-
-/**
- * Grava uma posicao capturada do jogador num arquivo separado, sem mover o
- * vendedor. Serve para o admin informar coordenadas exatas ao desenvolvedor.
- * @param {string} label
- * @param {{ x: number, y: number, z: number, yaw: number, areaId: string }} transform
- * @returns {boolean}
- */
-function saveCapturedPosition(label, transform) {
-  try {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    let payload = { version: 1, positions: {} };
-    if (fs.existsSync(CAPTURED_POSITIONS_FILE)) {
-      try {
-        const raw = JSON.parse(fs.readFileSync(CAPTURED_POSITIONS_FILE, "utf8"));
-        if (raw && typeof raw === "object" && raw.positions && typeof raw.positions === "object") {
-          payload = raw;
-        }
-      } catch {
-        // Arquivo corrompido: recomeca.
-      }
-    }
-    payload.positions[label] = {
-      x: transform.x,
-      y: transform.y,
-      z: transform.z,
-      yaw: normalizeYaw(transform.yaw),
-      areaId: transform.areaId,
-      capturedAt: new Date().toISOString(),
-    };
-    fs.writeFileSync(CAPTURED_POSITIONS_FILE, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
-    return true;
-  } catch (error) {
-    console.error(`[${RESOURCE_NAME}] Falha ao salvar a posicao capturada.`, error);
     return false;
   }
 }
@@ -621,7 +773,21 @@ function vendorKey(vendor) {
  */
 function replacedNativeName(vendor) {
   const position = vendorPositions.get(vendor.id);
-  return position && position.nativeName ? position.nativeName : vendor.nativeNames[0] || vendor.characterId;
+  if (position && position.nativeName) return position.nativeName;
+  if (vendor.nativeNames[0]) return vendor.nativeNames[0];
+  return vendor.characterId === "auto" ? "" : vendor.characterId;
+}
+
+/**
+ * Modelo do NPC: o characterId do vendors.json ou, com "auto", o proprio NPC
+ * nativo capturado (o nosso fica com a mesma cara de quem estava no balcao).
+ * @param {VendorDefinition} vendor
+ * @returns {string}
+ */
+function vendorCharacterId(vendor) {
+  if (vendor.characterId !== "auto") return vendor.characterId;
+  const position = vendorPositions.get(vendor.id);
+  return (position && position.nativeName) || vendor.nativeNames[0] || vendor.fallbackCharacterId;
 }
 
 /**
@@ -636,6 +802,7 @@ function shopContextOf(vendor) {
     shopName: vendor.shopName,
     subtitle: vendor.subtitle,
     description: vendor.description,
+    mode: vendor.kind === "sell" ? "sell" : "buy",
   };
 }
 
@@ -685,12 +852,12 @@ function spawnVendor(vendor) {
   };
 
   try {
-    character = Character.create(key, vendor.characterId, options);
+    character = Character.create(key, vendorCharacterId(vendor), options);
   } catch (error) {
     if (!warnedVendorIds.has(`${vendor.id}:native`)) {
       warnedVendorIds.add(`${vendor.id}:native`);
       console.warn(
-        `[${RESOURCE_NAME}] Character.create recusou ${vendor.characterId} para ${vendor.id}; usando fallback.`,
+        `[${RESOURCE_NAME}] Character.create recusou ${vendorCharacterId(vendor)} para ${vendor.id}; usando fallback.`,
         error && error.message ? error.message : error,
       );
     }
@@ -833,7 +1000,7 @@ function sendVendors(player) {
     const position = vendorPositions.get(vendor.id);
     const entity = vendorEntities.get(vendor.id);
     if (!position || !entity) {
-      missing.push({ id: vendor.id, nativeNames: vendor.nativeNames });
+      missing.push({ id: vendor.id, nativeNames: vendor.nativeNames, anchor: vendor.anchor });
       // Mesmo sem posicao salva, adicionamos o nome nativo ao excludeNames
       // para que o cliente saiba quais NPCs excluir.
       if (vendor.nativeNames.length > 0) {
@@ -897,19 +1064,31 @@ function handleVendorPositions(player, payload) {
     if (!rawEntry || typeof rawEntry !== "object") continue;
     const entry = /** @type {any} */ (rawEntry);
     const name = cleanText(entry.name);
-    if (!name) continue;
-
-    const vendor = vendors.find((candidate) =>
-      candidate.nativeNames.some((nativeName) => normalize(nativeName) === normalize(name)),
-    );
-    if (!vendor || vendorPositions.has(vendor.id)) continue;
+    if (!/^[A-Za-z0-9_]{2,64}$/.test(name)) continue;
 
     const x = finiteNumber(entry.x, Number.NaN);
     const y = finiteNumber(entry.y, Number.NaN);
     const z = finiteNumber(entry.z, Number.NaN);
     if (!isCoordinate(x) || !isCoordinate(y) || !isCoordinate(z)) continue;
 
-    const transform = playerTransform(player);
+    // Vendedor com ponto do cliente: o NPC precisa estar perto do ponto e nao ser de outro vendedor.
+    const anchored = typeof entry.vendorId === "string" ? vendorById(entry.vendorId) : null;
+    let vendor = null;
+    if (anchored && anchored.anchor) {
+      const anchor = anchored.anchor;
+      const taken = vendors.some(
+        (other) => other.id !== anchored.id && normalize(replacedNativeName(other)) === normalize(name),
+      );
+      if (!taken && Math.hypot(anchor.x - x, anchor.y - y, anchor.z - z) <= anchor.radius + 100) vendor = anchored;
+    } else {
+      vendor = vendors.find((candidate) =>
+        candidate.nativeNames.some((nativeName) => normalize(nativeName) === normalize(name)),
+      );
+    }
+    if (!vendor || vendorPositions.has(vendor.id)) continue;
+
+    // Fica virado para o ponto do cliente (ou para quem capturou).
+    const transform = vendor.anchor || playerTransform(player);
     const yaw =
       transform && (transform.x !== x || transform.y !== y)
         ? (Math.atan2(transform.y - y, transform.x - x) * 180) / Math.PI
@@ -939,6 +1118,72 @@ function handleVendorPositions(player, payload) {
   broadcastVendors();
 }
 
+/**
+ * @param {Player} player
+ * @param {VendorDefinition} vendor
+ */
+function openSalon(player, vendor) {
+  const current = salonSessions.get(player.id);
+  if (current && Date.now() - current.at < SALON_SESSION_MAX_MS) return;
+  if (current && current.timer) clearTimeout(current.timer);
+
+  salonSessions.set(player.id, { vendorId: vendor.id, at: Date.now(), saving: false, timer: null });
+  try {
+    player.emit("hcrp-character:salon-open", JSON.stringify({ title: vendor.shopName, subtitle: vendor.subtitle }));
+  } catch (error) {
+    salonSessions.delete(player.id);
+    console.error(`[${RESOURCE_NAME}] Falha ao abrir o salao para ${player.nickname}.`, error);
+    sendShopError(player, "Nao foi possivel abrir o salao agora.");
+  }
+}
+
+/**
+ * @param {Player} player
+ * @param {any} look
+ */
+function finishSalon(player, look) {
+  const session = salonSessions.get(player.id);
+  if (!session || !session.saving) return;
+  if (session.timer) clearTimeout(session.timer);
+  salonSessions.delete(player.id);
+  if (!player.connected) return;
+
+  let finalLook = look && typeof look === "object" ? look : null;
+  if (!finalLook) {
+    try {
+      finalLook = player.getLook();
+    } catch {
+      finalLook = null;
+    }
+  }
+  if (!finalLook) {
+    Chat.sendToPlayer(player, "Nao foi possivel guardar o seu visual novo.", { author: "Emporio das Madeixas", color: COLOR_ERROR });
+    return;
+  }
+
+  const profile = core.ensureProfile(player);
+  profile.character.look = finalLook;
+  if (typeof core.saveNow === "function") core.saveNow();
+  Chat.sendToPlayer(player, "Visual novo pronto! Ficou otimo.", { author: "Emporio das Madeixas", color: COLOR_GOLD });
+}
+
+Events.onClient("hcrp-character:salon-save", (player) => {
+  const session = salonSessions.get(player.id);
+  if (!session || session.saving) return;
+  session.saving = true;
+  session.timer = setTimeout(() => finishSalon(player, null), SALON_SAVE_WAIT_MS);
+});
+
+Events.onClient("hcrp-character:salon-cancel", (player) => {
+  const session = salonSessions.get(player.id);
+  if (!session || session.saving) return;
+  salonSessions.delete(player.id);
+});
+
+Events.on("playerAppearanceChanged", (player, look) => {
+  finishSalon(player, look);
+});
+
 // ---------------------------------------------------------------------------
 // Lojas e validacao
 // ---------------------------------------------------------------------------
@@ -948,6 +1193,18 @@ function handleVendorPositions(player, payload) {
  * @param {CatalogItem} item
  * @returns {string}
  */
+/**
+ * Ja comprou uma varinha? (personagem novo chega sem; ver hcrp-core hasWand)
+ * @param {Player} player
+ */
+function playerHasWand(player) {
+  try {
+    return typeof core.hasWand === "function" ? core.hasWand(player) === true : true;
+  } catch {
+    return true;
+  }
+}
+
 function resolveWandStyle(player, item) {
   const configured = String(item.wandStyle || "").trim();
   if (!configured) return "";
@@ -995,7 +1252,7 @@ function displayOwned(player, item) {
 
   if (item.effect === "wand") {
     const style = resolveWandStyle(player, item);
-    if (!style) return 0;
+    if (!style || !playerHasWand(player)) return 0;
     try {
       return player.wand.style() === style ? 1 : 0;
     } catch {
@@ -1083,6 +1340,8 @@ function shopPayload(player, context = null) {
         effect: item.effect,
         effectText: item.effectText,
         nativeIcon: item.nativeIcon,
+        gearIcon: gearIconFile(item, profile.house),
+        gearSlot: item.gearSlot,
         owned: displayOwned(player, item),
         maxOwned: item.maxOwned,
         requires: item.requires,
@@ -1095,12 +1354,153 @@ function shopPayload(player, context = null) {
 }
 
 /**
+ * Loja que compra: os itens de criaturas, quanto o jogador tem de cada um
+ * (inventario do jogo) e quanto a loja paga por unidade.
+ * @param {Player} player
+ * @param {ShopContext} context
+ */
+function sellPayload(player, context) {
+  const profile = core.ensureProfile(player);
+  const categories = Array.from(new Set(sellItems.map((item) => item.creature)));
+  return {
+    mode: "sell",
+    balance: Number(profile.galleons) || 0,
+    currency: "Galeoes",
+    categories,
+    vendorId: context.vendorId,
+    shop: context.shop,
+    eyebrow: context.label,
+    title: context.shopName,
+    subtitle: context.subtitle,
+    description: context.description,
+    pending: pendingSales.has(player.id),
+    items: sellItems.map((item) => ({
+      id: item.itemId,
+      name: item.name,
+      description: item.description,
+      price: item.price,
+      category: item.creature,
+      tierLabel: item.tierLabel,
+      stackable: true,
+      consumable: false,
+      effect: "none",
+      effectText: "",
+      nativeIcon: item.icon,
+      gearIcon: "",
+      gearSlot: "",
+      owned: nativeOwnedCount(player, item.itemId),
+      maxOwned: MAX_SELL_QUANTITY,
+      requires: "",
+      requiresName: "",
+      locked: false,
+      lockReason: "",
+    })),
+  };
+}
+
+/**
+ * Vende itens de criaturas: confere a quantidade no inventario do jogo,
+ * remove os itens PRIMEIRO e so entao credita os galeoes. Uma venda por vez
+ * por jogador; se o jogo recusar a remocao, nada e pago.
+ * @param {Player} player
+ * @param {VendorDefinition} vendor
+ * @param {string} itemId
+ * @param {unknown} rawQuantity
+ */
+function sellItem(player, vendor, itemId, rawQuantity) {
+  const item = sellItemMap.get(itemId);
+  if (!item) {
+    sendShopError(player, "Esta loja nao compra esse item.");
+    return;
+  }
+  // So inteiros: 1.5, "2", NaN e afins sao recusados (nada e arredondado).
+  const quantity = typeof rawQuantity === "number" && Number.isInteger(rawQuantity) ? rawQuantity : 0;
+  if (quantity < 1 || quantity > MAX_SELL_QUANTITY) {
+    sendShopError(player, "Quantidade invalida.");
+    return;
+  }
+
+  const startedAt = pendingSales.get(player.id);
+  if (startedAt && Date.now() - startedAt < SALE_TIMEOUT_MS) {
+    sendShopError(player, "Aguarde a venda anterior terminar.");
+    return;
+  }
+
+  const owned = nativeOwnedCount(player, item.itemId);
+  if (owned < quantity) {
+    sendShopError(player, owned > 0 ? `Voce so tem ${owned}x ${item.name}.` : `Voce nao tem ${item.name}.`);
+    sendShopUpdate(player);
+    return;
+  }
+
+  const total = item.price * quantity;
+  pendingSales.set(player.id, Date.now());
+  console.log(`[${RESOURCE_NAME}] venda: ${player.nickname} vendendo ${quantity}x ${item.itemId} por ${total} galeao(oes) a ${vendor.id}.`);
+
+  let settled = false;
+  /** @param {string} failure */
+  const finish = (failure) => {
+    if (settled) return;
+    settled = true;
+    pendingSales.delete(player.id);
+    if (!player.connected) {
+      if (!failure) {
+        // Itens ja sairam: paga mesmo saindo (o perfil e salvo pelo core).
+        try {
+          core.addGalleons(player, total);
+        } catch (error) {
+          console.error(`[${RESOURCE_NAME}] Venda de ${player.nickname} concluida sem conseguir pagar ${total}.`, error);
+        }
+      }
+      return;
+    }
+    if (failure) {
+      console.warn(`[${RESOURCE_NAME}] venda recusada: ${quantity}x ${item.itemId} de ${player.nickname}: ${failure}`);
+      sendShopError(player, `Nao foi possivel vender ${item.name}. Nada foi cobrado do seu inventario.`);
+      sendShopUpdate(player);
+      return;
+    }
+    core.addGalleons(player, total);
+    console.log(`[${RESOURCE_NAME}] venda concluida: ${player.nickname} recebeu ${total} galeao(oes) por ${quantity}x ${item.itemId}.`);
+    reply(player, `Voce vendeu ${quantity}x ${item.name} por ${total} galeao(oes).`, COLOR_GOLD);
+    sendShopUpdate(player);
+  };
+
+  // Sem resposta do jogo: libera a trava sem pagar (os itens nao sairam).
+  const timer = setTimeout(() => finish("sem resposta do inventario"), SALE_TIMEOUT_MS);
+  try {
+    player.inventory.remove(item.itemId, quantity, {}, (err) => {
+      clearTimeout(timer);
+      if (settled && !err) {
+        // Chegou depois do timeout: os itens sairam, entao paga agora.
+        console.warn(`[${RESOURCE_NAME}] venda de ${player.nickname} confirmada depois do tempo; pagando ${total}.`);
+        try {
+          core.addGalleons(player, total);
+          if (player.connected) {
+            reply(player, `Voce vendeu ${quantity}x ${item.name} por ${total} galeao(oes).`, COLOR_GOLD);
+            sendShopUpdate(player);
+          }
+        } catch (error) {
+          console.error(`[${RESOURCE_NAME}] Falha ao pagar venda atrasada de ${player.nickname}.`, error);
+        }
+        return;
+      }
+      finish(err ? err.message || "o jogo recusou a remocao" : "");
+    });
+  } catch (error) {
+    clearTimeout(timer);
+    finish(error && error.message ? error.message : "erro ao remover o item");
+  }
+}
+
+/**
  * @param {Player} player
  */
 function sendShopUpdate(player) {
   const context = openShops.get(player.id) || null;
   try {
-    player.emit("hcrp-economy:shopUpdate", JSON.stringify(shopPayload(player, context)));
+    const payload = context && context.mode === "sell" ? sellPayload(player, context) : shopPayload(player, context);
+    player.emit("hcrp-economy:shopUpdate", JSON.stringify(payload));
   } catch (error) {
     console.error(`[${RESOURCE_NAME}] Falha ao atualizar a loja.`, error);
   }
@@ -1135,10 +1535,16 @@ function openVendorShop(player, vendor, bypassRange = false) {
     return;
   }
 
+  if (vendor.kind === "salon") {
+    openSalon(player, vendor);
+    return;
+  }
+
   const context = shopContextOf(vendor);
   openShops.set(player.id, context);
   try {
-    player.emit("hcrp-economy:openShop", JSON.stringify(shopPayload(player, context)));
+    const payload = context.mode === "sell" ? sellPayload(player, context) : shopPayload(player, context);
+    player.emit("hcrp-economy:openShop", JSON.stringify(payload));
   } catch (error) {
     console.error(`[${RESOURCE_NAME}] Falha ao abrir a loja de ${vendor.id}.`, error);
     sendShopError(player, "Nao foi possivel abrir a loja agora.");
@@ -1284,7 +1690,7 @@ function buyItem(player, item, quantity, context = null) {
     } catch {
       currentStyle = "";
     }
-    if (currentStyle && currentStyle === style) {
+    if (currentStyle && currentStyle === style && playerHasWand(player)) {
       return { ok: false, message: `Voce ja esta usando ${item.name}.`, balance: balanceOf(player) };
     }
   }
@@ -1351,14 +1757,43 @@ function buyItem(player, item, quantity, context = null) {
         });
         sendShopError(player, "A varinha recusou a troca. Seus galeoes foram devolvidos.");
       } else {
+        const firstWand = !playerHasWand(player);
+        // Com a varinha comprada o personagem passa a lancar o feitico basico.
+        try {
+          if (typeof core.setWandOwned === "function") core.setWandOwned(player, true);
+        } catch (error) {
+          console.warn(`[${RESOURCE_NAME}] Falha ao marcar a varinha de ${player.nickname}.`, error);
+        }
         Chat.sendToPlayer(player, `${item.name} agora e a sua varinha. ${item.effectText}`.trim(), {
           author: "Gringotes",
           color: COLOR_GOLD,
         });
+        if (firstWand) {
+          Chat.sendToPlayer(player, "Com a varinha em maos voce ja consegue lancar o feitico basico.", {
+            author: "Gringotes",
+            color: COLOR_GOLD,
+          });
+        }
       }
 
       sendShopUpdate(player);
     };
+
+    // Sem varinha e o estilo ja e este: so entrega a varinha (nada a trocar no jogo).
+    let sameStyle = false;
+    try {
+      sameStyle = player.wand.style() === style;
+    } catch {
+      sameStyle = false;
+    }
+    if (sameStyle) {
+      finish("");
+      return {
+        ok: true,
+        message: `Compra concluida: ${item.name} por ${total} galeao(oes).`,
+        balance: balanceOf(player),
+      };
+    }
 
     let requestId = 0;
     try {
@@ -1503,6 +1938,9 @@ function useItem(player, item) {
   // Vassoura e montarias: nao se gastam; o cliente monta/desmonta.
   if (item.effect === "mount") return useMountItem(player, item);
 
+  // Roupas: usar veste; usar de novo tira.
+  if (item.effect === "gear") return useGearItem(player, item);
+
   if (!item.consumable) {
     return { ok: false, message: `${item.name} e um item de colecao e nao pode ser usado.` };
   }
@@ -1568,6 +2006,277 @@ function useItem(player, item) {
 
   const flavor = item.effectText ? ` ${item.effectText}` : "";
   return { ok: true, message: `Voce usou ${item.name}.${flavor}` };
+}
+
+// ---------------------------------------------------------------------------
+// Roupas (effect "gear")
+// ---------------------------------------------------------------------------
+// O item RP e a posse da roupa. A peca do jogo so existe no inventario nativo
+// enquanto esta vestida: vestir entrega (ou reaproveita) a peca ja vestida, e
+// tirar devolve a roupa que o jogador usava antes e apaga a peca do jogo.
+
+/**
+ * @param {Player} player
+ * @param {string} text
+ * @param {boolean} ok
+ */
+function gearReply(player, text, ok) {
+  Chat.sendToPlayer(player, text, { author: "Vestuario", color: ok ? COLOR_GOLD : COLOR_ERROR });
+}
+
+/** @param {string} itemId */
+function isCatalogGear(itemId) {
+  return items.some((item) => item.effect === "gear" && item.gearId === itemId);
+}
+
+/**
+ * O que o jogador veste numa parte do corpo (null = nada ou ainda sem relatorio).
+ * @param {Player} player
+ * @param {string} slot
+ * @returns {{ itemId: string, variation: string } | null}
+ */
+function wornGearOf(player, slot) {
+  try {
+    const equipped = player.gear.equipped();
+    if (!equipped) return null;
+    const key = Object.keys(equipped).find((name) => name.toLowerCase() === slot.toLowerCase());
+    const worn = key ? equipped[key] : null;
+    return worn && typeof worn.itemId === "string" ? worn : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * @param {Player} player
+ * @param {CatalogItem} item
+ * @returns {boolean}
+ */
+function isGearWorn(player, item) {
+  if (!item || item.effect !== "gear" || !item.gearId) return false;
+  const worn = wornGearOf(player, item.gearSlot);
+  return Boolean(worn && worn.itemId === item.gearId);
+}
+
+/** Avisa o menu ESC para redesenhar o inventario (Vestir/Tirar). @param {Player} player */
+function notifyGearChanged(player) {
+  try {
+    Events.emit("hcrp-economy:gearChanged", player);
+  } catch {
+    // Ninguem ouvindo.
+  }
+}
+
+/**
+ * Apaga do inventario nativo as pecas da loja que nao estao vestidas.
+ * @param {Player} player
+ * @param {string} [keepId] Peca recem-entregue que o jogo ainda pode estar vestindo.
+ */
+function cleanupCatalogGear(player, keepId = "") {
+  let rows = [];
+  try {
+    rows = player.inventory.list();
+  } catch {
+    return;
+  }
+  for (const row of rows) {
+    if (!row || row.kind !== "gear" || row.equipped || row.itemId === keepId || !isCatalogGear(row.itemId)) continue;
+    try {
+      player.inventory.remove(row.itemId, 1, { variation: row.variation }, () => {});
+    } catch (error) {
+      console.warn(`[${RESOURCE_NAME}] Falha ao recolher a roupa ${row.itemId}.`, error);
+    }
+  }
+}
+
+/**
+ * Roupa que o jogador usava antes das pecas da loja, por parte do corpo.
+ * @param {Player} player
+ * @returns {Record<string, string>}
+ */
+function previousGearOf(player) {
+  const profile = core.ensureProfile(player);
+  if (!profile.gearPrevious || typeof profile.gearPrevious !== "object") profile.gearPrevious = {};
+  return profile.gearPrevious;
+}
+
+/**
+ * Tira a peca: veste de novo a roupa anterior do jogador (se ele ainda a
+ * tiver) ou deixa a parte do corpo vazia.
+ * @param {Player} player
+ * @param {CatalogItem} item
+ * @param {boolean} quiet
+ */
+function takeOffGear(player, item, quiet) {
+  const slot = item.gearSlot;
+  const previous = previousGearOf(player)[slot];
+  const playerId = player.id;
+  /** @param {any} error */
+  const done = (error) => {
+    if (!player.connected || player.id !== playerId) return;
+    if (error) {
+      if (!quiet) gearReply(player, `Nao foi possivel tirar ${item.name} (${error.code || error.message || "erro"}).`, false);
+    } else {
+      if (!quiet) gearReply(player, `Voce tirou ${item.name}.`, true);
+      cleanupCatalogGear(player);
+    }
+    notifyGearChanged(player);
+  };
+
+  if (previous && previous !== item.gearId && !isCatalogGear(previous) && nativeOwnedCount(player, previous) > 0) {
+    player.gear.equip(previous, { expectedSlot: slot }, (error) => {
+      if (!error) return done(null);
+      // A roupa antiga nao serve mais: so tira.
+      player.gear.unequip(slot, done);
+    });
+  } else {
+    player.gear.unequip(slot, done);
+  }
+}
+
+/**
+ * @param {Player} player
+ * @param {CatalogItem} item
+ * @returns {{ ok: boolean, message: string }}
+ */
+function useGearItem(player, item) {
+  if (!item.gearId || !item.gearSlot) {
+    return { ok: false, message: `${item.name} nao pode ser vestido agora.` };
+  }
+
+  try {
+    if (isGearWorn(player, item)) {
+      takeOffGear(player, item, false);
+      return { ok: true, message: `Tirando ${item.name}...` };
+    }
+
+    // Guarda a roupa propria do jogador (nao as da loja) para voltar a ela ao tirar.
+    const worn = wornGearOf(player, item.gearSlot);
+    if (worn && worn.itemId && !isCatalogGear(worn.itemId)) {
+      previousGearOf(player)[item.gearSlot] = worn.itemId;
+      if (typeof core.saveNow === "function") core.saveNow();
+    }
+
+    const playerId = player.id;
+    /** @param {any} error */
+    const done = (error) => {
+      if (!player.connected || player.id !== playerId) return;
+      if (error) {
+        gearReply(player, `Nao foi possivel vestir ${item.name} (${error.code || error.message || "erro"}).`, false);
+      } else {
+        gearReply(player, `Voce vestiu ${item.name}.`, true);
+        cleanupCatalogGear(player, item.gearId);
+      }
+      notifyGearChanged(player);
+    };
+
+    if (nativeOwnedCount(player, item.gearId) > 0) {
+      player.gear.equip(item.gearId, { expectedSlot: item.gearSlot }, done);
+    } else {
+      player.inventory.give(item.gearId, 1, { identified: true, equipped: true }, done);
+    }
+  } catch (error) {
+    console.error(`[${RESOURCE_NAME}] Falha ao vestir ${item.id}.`, error);
+    return { ok: false, message: `Nao foi possivel vestir ${item.name} agora.` };
+  }
+
+  return { ok: true, message: `Vestindo ${item.name}...` };
+}
+
+/**
+ * A roupa saiu do inventario RP (descarte): tira do corpo se estiver vestida.
+ * @param {Player} player
+ * @param {CatalogItem} item
+ */
+function releaseGear(player, item) {
+  if (!item || item.effect !== "gear") return;
+  if (ownedOf(player, item.id) > 0) return;
+  try {
+    if (isGearWorn(player, item)) takeOffGear(player, item, true);
+    else cleanupCatalogGear(player);
+  } catch (error) {
+    console.warn(`[${RESOURCE_NAME}] Falha ao recolher ${item.id}.`, error);
+  }
+}
+
+/** Capa do uniforme: o jogo pinta o forro com as cores da casa do jogador. */
+const HOUSE_ROBE_ITEM = "roupa_back_001";
+/** Capa neutra de aluno (sem casa), vendida na loja de roupas de Hogsmeade. */
+const STUDENT_ROBE_ITEM = "roupa_back_070";
+
+/**
+ * Cerimonia de Selecao: entrega e veste a capa do uniforme (o forro sai na cor
+ * da casa nova) e recolhe a capa neutra de aluno, do inventario RP e do corpo.
+ * Chame depois de gravar a casa do jogador.
+ * @param {Player} player
+ * @returns {boolean} false se a capa do uniforme nao estiver no catalogo
+ */
+function dressSortedStudent(player) {
+  const robe = itemById(HOUSE_ROBE_ITEM);
+  if (!robe || robe.effect !== "gear" || !robe.gearId || !robe.gearSlot) return false;
+  const neutral = itemById(STUDENT_ROBE_ITEM);
+
+  if (ownedOf(player, robe.id) < 1) core.addItem(player, robe.id, 1);
+
+  /**
+   * Tira a capa neutra do inventario RP. Com takeOff, tambem a tira do corpo
+   * se ela ainda estiver vestida; sem, so recolhe as pecas soltas (a capa da
+   * casa acabou de ocupar o lugar dela e o relatorio do jogo pode estar velho).
+   * @param {boolean} takeOff
+   */
+  const dropNeutral = (takeOff) => {
+    if (!neutral) return;
+    const count = ownedOf(player, neutral.id);
+    if (count > 0) core.removeItem(player, neutral.id, count);
+    try {
+      const esc = /** @type {any} */ (Imports.get("hcrp-escmenu")?.escmenu);
+      if (esc && typeof esc.clearItemFromShortcuts === "function") esc.clearItemFromShortcuts(player, neutral.id);
+    } catch {
+      // hcrp-escmenu pode nao estar ativo.
+    }
+    if (takeOff) releaseGear(player, neutral);
+  };
+
+  if (isGearWorn(player, robe)) {
+    dropNeutral(true);
+    notifyGearChanged(player);
+    return true;
+  }
+
+  // Guarda a roupa propria do jogador (nao as da loja), como ao vestir pelo inventario.
+  const worn = wornGearOf(player, robe.gearSlot);
+  if (worn && worn.itemId && !isCatalogGear(worn.itemId)) {
+    previousGearOf(player)[robe.gearSlot] = worn.itemId;
+    if (typeof core.saveNow === "function") core.saveNow();
+  }
+
+  const playerId = player.id;
+  /** @param {any} error */
+  const done = (error) => {
+    if (!player.connected || player.id !== playerId) return;
+    if (error) {
+      gearReply(player, `Nao foi possivel vestir ${robe.name} (${error.code || error.message || "erro"}). Ela esta no seu inventario.`, false);
+      dropNeutral(true);
+    } else {
+      gearReply(player, `Voce vestiu ${robe.name}, com as cores da sua casa.`, true);
+      dropNeutral(false);
+      cleanupCatalogGear(player, robe.gearId);
+    }
+    notifyGearChanged(player);
+  };
+
+  try {
+    if (nativeOwnedCount(player, robe.gearId) > 0) {
+      player.gear.equip(robe.gearId, { expectedSlot: robe.gearSlot }, done);
+    } else {
+      player.inventory.give(robe.gearId, 1, { identified: true, equipped: true }, done);
+    }
+  } catch (error) {
+    console.error(`[${RESOURCE_NAME}] Falha ao vestir a capa da casa em ${player.nickname}.`, error);
+    dropNeutral(true);
+    notifyGearChanged(player);
+  }
+  return true;
 }
 
 /**
@@ -1768,248 +2477,6 @@ function commandGive(player, args) {
   }
 }
 
-/**
- * Gera o proximo rotulo automatico (pos_1, pos_2, ...) olhando o arquivo de
- * capturas existente.
- * @returns {string}
- */
-function nextCaptureLabel() {
-  try {
-    if (fs.existsSync(CAPTURED_POSITIONS_FILE)) {
-      const raw = JSON.parse(fs.readFileSync(CAPTURED_POSITIONS_FILE, "utf8"));
-      const positions = raw && typeof raw === "object" && raw.positions ? raw.positions : {};
-      let max = 0;
-      for (const key of Object.keys(positions)) {
-        const match = /^pos_(\d+)$/.exec(key);
-        if (match) max = Math.max(max, Number(match[1]));
-      }
-      return `pos_${max + 1}`;
-    }
-  } catch {
-    // Arquivo corrompido ou ausente: comeca do zero.
-  }
-  return "pos_1";
-}
-
-/**
- * Captura a posicao atual do jogador e a salva num arquivo de leitura, sem
- * mover nenhum vendedor. Uso: /pos [vendedor|rotulo]. Sem argumento gera
- * pos_1, pos_2, ... e abre a janela com o botao Copiar.
- * @param {Player} player
- * @param {string[]} args
- */
-function commandCapturePosition(player, args) {
-  if (!isAdmin(player)) {
-    reply(player, "Apenas administradores podem capturar posicoes.", COLOR_ERROR);
-    return;
-  }
-
-  const requested = args[0] ? normalize(args[0]) : "";
-  const vendor = requested ? vendorById(requested) : null;
-  const label = vendor ? vendor.id : requested || nextCaptureLabel();
-  const transform = playerTransform(player);
-  if (!transform) {
-    reply(player, "Nao foi possivel ler a sua posicao agora. Tente de novo em alguns segundos.", COLOR_ERROR);
-    return;
-  }
-
-  if (!saveCapturedPosition(label, transform)) {
-    reply(player, "Falha ao salvar a posicao no servidor.", COLOR_ERROR);
-    return;
-  }
-
-  const x = Number(transform.x);
-  const y = Number(transform.y);
-  const z = Number(transform.z);
-  const yaw = normalizeYaw(transform.yaw);
-  const payload = { label, x, y, z, yaw, areaId: transform.areaId };
-
-  try {
-    player.emit("hcrp-economy:showPosition", JSON.stringify(payload));
-  } catch (error) {
-    console.error(`[${RESOURCE_NAME}] Falha ao abrir a janela de captura de posicao.`, error);
-  }
-
-  reply(player, `Posicao ${label} capturada: x=${x.toFixed(2)} y=${y.toFixed(2)} z=${z.toFixed(2)} yaw=${yaw.toFixed(2)} area=${transform.areaId}`, COLOR_GOLD);
-  reply(player, "Use o botao Copiar na janela para copiar as coordenadas.", COLOR_INFO);
-  if (vendor) {
-    reply(player, `Para aplicar direto: /vendedor posicionar ${vendor.id}`, COLOR_INFO);
-  }
-  console.log(`[${RESOURCE_NAME}] POSICAO ${label} ${JSON.stringify(payload)}`);
-}
-
-/**
- * @param {Player} player
- * @param {string[]} args
- */
-function commandVendor(player, args) {
-  if (!isAdmin(player)) {
-    reply(player, "Apenas administradores podem gerenciar vendedores.", COLOR_ERROR);
-    return;
-  }
-
-  const action = normalize(args[0] || "listar");
-  const vendor = args[1] ? vendorById(args[1]) : null;
-
-  if (action === "listar" || action === "") {
-    reply(player, `Vendedores (${vendors.length}):`, COLOR_GOLD);
-    for (const entry of vendors) {
-      const position = vendorPositions.get(entry.id);
-      const entity = vendorEntities.get(entry.id);
-      const status = entity ? `entidade #${entity.id}` : position ? "sem entidade" : "sem posicao";
-      const coords = position
-        ? `(${Math.round(position.x)}, ${Math.round(position.y)}, ${Math.round(position.z)})`
-        : "-";
-      reply(
-        player,
-        `- ${entry.id}: ${entry.shopName} | ${status} | ${coords} | nativo ${replacedNativeName(entry)}`,
-        COLOR_INFO,
-      );
-    }
-    return;
-  }
-
-  if (action === "colher") {
-    sendVendors(player);
-    reply(player, "Captura solicitada ao seu cliente. Os vendedores nativos encontrados serao gravados.", COLOR_INFO);
-    return;
-  }
-
-  if (action === "recarregar") {
-    loadCatalog();
-    loadVendors();
-    loadVendorPositions();
-    destroyAllVendors();
-    const spawned = spawnAllVendors();
-    broadcastVendors();
-    reply(player, `Catalogo e vendedores recarregados. ${spawned} vendedor(es) ativo(s).`, COLOR_GOLD);
-    return;
-  }
-
-  if (!vendor) {
-    reply(player, "Informe um vendedor valido: " + vendors.map((entry) => entry.id).join(", ") + ".", COLOR_ERROR);
-    return;
-  }
-
-  if (action === "posicionar") {
-    const transform = playerTransform(player);
-    if (!transform) {
-      reply(player, "Nao foi possivel ler a sua posicao.", COLOR_ERROR);
-      return;
-    }
-
-    vendorPositions.set(vendor.id, {
-      x: transform.x,
-      y: transform.y,
-      z: transform.z,
-      yaw: normalizeYaw(transform.yaw),
-      areaId: transform.areaId,
-      nativeName: replacedNativeName(vendor),
-      capturedAt: new Date().toISOString(),
-    });
-    saveVendorPositions();
-    spawnVendor(vendor);
-    broadcastVendors();
-    reply(player, `Posicao de ${vendor.id} gravada e vendedor reposicionado.`, COLOR_GOLD);
-    return;
-  }
-
-  if (action === "girar") {
-    const current = vendorPositions.get(vendor.id);
-    if (!current) {
-      reply(player, `O vendedor ${vendor.id} ainda nao tem posicao.`, COLOR_ERROR);
-      return;
-    }
-
-    const yaw = Number(args[2]);
-    if (!Number.isFinite(yaw)) {
-      reply(player, "Uso: /vendedor girar <id> <graus>.", COLOR_ERROR);
-      return;
-    }
-
-    current.yaw = normalizeYaw(yaw);
-    current.capturedAt = new Date().toISOString();
-    saveVendorPositions();
-    spawnVendor(vendor);
-    broadcastVendors();
-    reply(player, `Yaw de ${vendor.id} ajustado para ${current.yaw} graus.`, COLOR_GOLD);
-    return;
-  }
-
-  if (action === "abrir") {
-    openVendorShop(player, vendor, true);
-    reply(player, `Abrindo a loja de ${vendor.label}.`, COLOR_GOLD);
-    return;
-  }
-
-  reply(
-    player,
-    "Uso: /vendedor <listar|colher|recarregar|posicionar|girar|abrir> [id] [graus].",
-    COLOR_ERROR,
-  );
-}
-
-/**
- * Limpa todos os NPCs nativos ao redor do jogador e spawna nossos vendedores.
- * Use este comando se os vendedores nativos estiverem tomando o lugar dos nossos.
- * @param {Player} player
- * @param {string[]} args
- */
-function commandLimparNPCs(player, args) {
-  try {
-    // 1. Definir exclusoes de popolazione para todos os nomes nativos dos nossos vendedores
-    const allNativeNames = [];
-    for (const vendor of vendors) {
-      if (vendor.nativeNames && vendor.nativeNames.length > 0) {
-        vendor.nativeNames.forEach((name) => allNativeNames.push(name));
-      }
-      // Se tem posicao salva, usa o nome nativo da posicao
-      const position = vendorPositions.get(vendor.id);
-      if (position && position.nativeName) {
-        allNativeNames.push(position.nativeName);
-      }
-    }
-
-    // Remover duplicatas e filtrar nomes validos
-    const uniqueNames = Array.from(
-      new Set(allNativeNames.map((n) => String(n).trim()).filter((n) => n && n.length >= 2)),
-    );
-
-    if (uniqueNames.length > 0) {
-      World.setPopulationExclusions({ names: uniqueNames });
-      console.log(
-        `[${RESOURCE_NAME}] Exclusoes de população aplicadas: ${uniqueNames.join(", ")}`,
-      );
-    }
-
-    // 2. Spawnar todos os nossos vendedores nas posicoes conhecidas
-    let spawned = 0;
-    const missing = [];
-
-    for (const vendor of vendors) {
-      const position = vendorPositions.get(vendor.id);
-      if (!position) {
-        missing.push(vendor.id);
-        continue;
-      }
-
-      // Mesma rotina do spawn normal (respeita vendedores com NPC nativo).
-      if (spawnVendor(vendor)) spawned += 1;
-    }
-
-    // Broadcast a lista atualizada para todos os jogadores
-    broadcastVendors();
-
-    // Reply ao jogador
-    const msg = `Limpeza concluída: ${spawned} vendedor(es) nosso(s) reposicionado(s).${missing.length > 0 ? ` ${missing.length} vendedor(es) nao tiveram posicao salva.` : ""}`;
-    reply(player, msg, COLOR_GOLD);
-
-  } catch (error) {
-    console.error(`[${RESOURCE_NAME}] Erro no comando /limparnpcs.`, error);
-    reply(player, "Ocorreu um erro ao limpar NPCs. Veja o console para mais detalhes.", COLOR_ERROR);
-  }
-}
-
 // ---------------------------------------------------------------------------
 // Chat commands
 // ---------------------------------------------------------------------------
@@ -2022,6 +2489,7 @@ function commandLimparNPCs(player, args) {
  * @param {string[]} args
  */
 Events.on("chatCommand", (player, message, command, args) => {
+  if (core.isDeathLocked && core.isDeathLocked(player)) return;
   const cmd = normalize(command);
 
   if (cmd === "carteira") {
@@ -2059,120 +2527,8 @@ Events.on("chatCommand", (player, message, command, args) => {
     return;
   }
 
-  if (cmd === "pos" || cmd === "local" || cmd === "coordenadas") {
-    commandCapturePosition(player, args);
-    return;
-  }
-
-  if (cmd === "vendedor" || cmd === "vendedores") {
-    commandVendor(player, args);
-    return;
-  }
-
-  if (cmd === "limparnpcs" || cmd === "limpar_npcs" || cmd === "limpar-npcs") {
-    commandLimparNPCs(player, args);
-    return;
-  }
-
-  if (cmd === "criatura" || cmd === "criaturas") {
-    commandCreature(player, args);
-    return;
-  }
-
   // Comandos de outros resources: quem responde "desconhecido" e o hcrp-commands.
 });
-
-/**
- * @param {Player} player
- * @param {string[]} args
- */
-function commandCreature(player, args) {
-  const action = normalize(args[0] || "status");
-
-  if (action === "status") {
-    let spots = [];
-    try {
-      spots = WorldEvents.getAll();
-    } catch (error) {
-      reply(player, "Nao foi possivel ler os spots de encontros.", COLOR_ERROR);
-      return;
-    }
-
-    reply(player, `Encontros de mundo (${spots.length}):`, COLOR_GOLD);
-    for (const spot of spots) {
-      const kinds = Array.isArray(spot.kinds) ? spot.kinds.join(", ") : "-";
-      reply(
-        player,
-        `- ${spot.id}: ${spot.state} | ${kinds} | inimigos ${spot.npcs ? spot.npcs.length : 0}`,
-        COLOR_INFO,
-      );
-    }
-    return;
-  }
-
-  if (action === "spawnar") {
-    const kind = args[0] ? String(args[0]).trim().toUpperCase() : "";
-    let spots = [];
-    try {
-      spots = WorldEvents.getAll();
-    } catch (error) {
-      reply(player, "Nao foi possivel ler os spots de encontros.", COLOR_ERROR);
-      return;
-    }
-
-    let spot = null;
-    if (kind) {
-      spot =
-        spots.find((candidate) => Array.isArray(candidate.kinds) && candidate.kinds.some((k) => String(k).includes(kind))) ||
-        null;
-      if (!spot) {
-        reply(player, `Nenhum spot de encontro com o tipo "${args[0]}".`, COLOR_ERROR);
-        return;
-      }
-    } else {
-      const transform = playerTransform(player);
-      const center = transform ? { x: transform.x, y: transform.y, z: transform.z } : null;
-      spot =
-        spots
-          .filter((candidate) => candidate.state !== "active")
-          .sort((a, b) => {
-            if (!center) return 0;
-            return Math.hypot(a.x - center.x, a.y - center.y, a.z - center.z) - Math.hypot(b.x - center.x, b.y - center.y, b.z - center.z);
-          })[0] || null;
-      if (!spot) {
-        reply(player, "Nao ha spots de encontro disponiveis agora.", COLOR_INFO);
-        return;
-      }
-    }
-
-    const started = WorldEvents.start(spot.id, kind || undefined);
-    if (started) {
-      reply(player, `Um encontro (${kind || "aleatorio"}) foi iniciado no spot ${spot.id}.`, COLOR_GOLD);
-      return;
-    }
-    reply(player, `O encontro no spot ${spot.id} nao pode ser iniciado.`, COLOR_ERROR);
-    return;
-  }
-
-  if (action === "parar") {
-    const id = args[0] ? String(args[0]) : "";
-    if (id) {
-      const reset = WorldEvents.reset(id);
-      reply(player, reset ? `O encontro ${id} foi encerrado.` : `O spot ${id} nao existe ou ja esta encerrado.`, reset ? COLOR_GOLD : COLOR_ERROR);
-      return;
-    }
-    let resetCount = 0;
-    for (const spot of WorldEvents.getAll()) {
-      if (spot.state === "active") {
-        if (WorldEvents.reset(spot.id)) resetCount += 1;
-      }
-    }
-    reply(player, `Foram encerrados ${resetCount} encontro(s) ativo(s).`, COLOR_GOLD);
-    return;
-  }
-
-  reply(player, "Uso: /criatura <status|spawnar|parar> [id|tipo].", COLOR_ERROR);
-}
 
 // ---------------------------------------------------------------------------
 // Eventos
@@ -2185,6 +2541,7 @@ Events.on("resourceStart", (resourceName) => {
   warnedVendorIds.clear();
   openShops.clear();
   loadCatalog();
+  loadCreatureItems();
   loadVendors();
   loadVendorPositions();
   destroyAllVendors();
@@ -2223,6 +2580,9 @@ Events.on("playerConnected", (player) => {
 
 Events.on("playerDisconnected", (player) => {
   openShops.delete(player.id);
+  const salon = salonSessions.get(player.id);
+  if (salon && salon.timer) clearTimeout(salon.timer);
+  salonSessions.delete(player.id);
 });
 
 Events.on("resourceStop", (resourceName) => {
@@ -2235,6 +2595,7 @@ Events.on("resourceStop", (resourceName) => {
 
 // Interacao com um vendedor fisico, enviada pelo cliente.
 Events.onClient("hcrp-economy:vendorInteract", (player, payload) => {
+  if (core.isDeathLocked && core.isDeathLocked(player)) return;
   try {
     if (!payload || typeof payload !== "object") return;
     const data = /** @type {{ vendorId?: unknown }} */ (payload);
@@ -2268,6 +2629,7 @@ Events.onClient("hcrp-economy:shopClosed", (player) => {
 
 // Compra feita pela Web View da loja.
 Events.onClient("hcrp-economy:buy", (player, payload) => {
+  if (core.isDeathLocked && core.isDeathLocked(player)) return;
   try {
     if (!payload || typeof payload !== "object") {
       sendShopError(player, "Pedido de compra invalido.");
@@ -2318,6 +2680,41 @@ Events.onClient("hcrp-economy:buy", (player, payload) => {
   } catch (error) {
     console.error(`[${RESOURCE_NAME}] Falha ao processar compra da loja.`, error);
     sendShopError(player, "Erro interno ao processar a compra.");
+  }
+});
+
+// Venda feita pela Web View de uma loja que compra (ex.: itens de criaturas).
+Events.onClient("hcrp-economy:sell", (player, payload) => {
+  if (core.isDeathLocked && core.isDeathLocked(player)) return;
+  try {
+    if (!payload || typeof payload !== "object") {
+      sendShopError(player, "Pedido de venda invalido.");
+      return;
+    }
+    const data = /** @type {{ itemId?: unknown, quantity?: unknown, vendorId?: unknown }} */ (payload);
+    if (typeof data.itemId !== "string" || typeof data.vendorId !== "string") {
+      sendShopError(player, "Pedido de venda invalido.");
+      return;
+    }
+    const vendor = vendorById(data.vendorId);
+    if (!vendor || vendor.kind !== "sell") {
+      sendShopError(player, "Este vendedor nao compra itens.");
+      return;
+    }
+    if (!vendorEntities.has(vendor.id) || !vendorPositions.has(vendor.id)) {
+      sendShopError(player, "Este vendedor esta indisponivel agora.");
+      return;
+    }
+    if (vendorDistance(player, vendor) > VENDOR_INTERACT_RANGE) {
+      sendShopError(player, "Voce se afastou demais do vendedor.");
+      return;
+    }
+    openShops.set(player.id, shopContextOf(vendor));
+    sellItem(player, vendor, data.itemId, data.quantity);
+  } catch (error) {
+    pendingSales.delete(player.id);
+    console.error(`[${RESOURCE_NAME}] Falha ao processar venda.`, error);
+    sendShopError(player, "Erro interno ao processar a venda.");
   }
 });
 
@@ -2407,4 +2804,15 @@ Exports.register("economy", {
     if (!item) return { ok: false, message: "Item nao encontrado." };
     return useItem(player, item);
   },
+  /** Roupa: nome do icone (icons/gear/<nome>.webp) na cor da casa do jogador. */
+  gearIcon: (player, itemId) => {
+    const item = itemById(String(itemId));
+    return item ? gearIconFile(item, core.ensureProfile(player).house) : "";
+  },
+  /** Roupa: se o jogador esta com a peca vestida. */
+  isWorn: (player, itemId) => isGearWorn(player, itemById(String(itemId))),
+  /** Roupa: tira do corpo a peca que saiu do inventario RP. */
+  releaseGear: (player, itemId) => releaseGear(player, itemById(String(itemId))),
+  /** Cerimonia de Selecao: veste a capa do uniforme (cor da casa) e recolhe a capa neutra de aluno. */
+  dressSortedStudent: (player) => dressSortedStudent(player),
 });

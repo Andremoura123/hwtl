@@ -9,19 +9,19 @@
   <body>
     <div class="screen" id="screen" aria-hidden="true">
       <header class="screen-title">
-        <span class="screen-eyebrow">PERSONAGEM</span>
+        <span class="screen-eyebrow" id="screenEyebrow">PERSONAGEM</span>
         <h1 id="screenTitle"></h1>
       </header>
 
       <!-- Jogador novo: criacao -->
       <aside class="panel" id="createPanel" hidden>
         <div class="panel-head">
-          <span class="panel-eyebrow">Registro Mágico</span>
-          <h2>Novo Bruxo(a)</h2>
+          <span class="panel-eyebrow" id="createEyebrow">Registro Mágico</span>
+          <h2 id="createHeading">Novo Bruxo(a)</h2>
           <div class="panel-divider"><i></i></div>
         </div>
 
-        <div class="names">
+        <div class="names" id="namesBlock">
           <label>
             <span>Nome</span>
             <input id="firstName" type="text" maxlength="16" autocomplete="off" spellcheck="false" />
@@ -43,6 +43,7 @@
 
         <p class="form-error" id="formError" role="alert"></p>
         <button type="button" class="cta" id="createBtn">Criar Personagem</button>
+        <button type="button" class="cta-ghost" id="cancelBtn" hidden>Cancelar</button>
       </aside>
 
       <!-- Jogador antigo: selecao -->

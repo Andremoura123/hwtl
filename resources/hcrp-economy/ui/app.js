@@ -18,10 +18,13 @@
  * @property {string} effect
  * @property {string} effectText
  * @property {string} nativeIcon
+ * @property {string} gearIcon Roupa: icons/gear/<gearIcon>.webp
+ * @property {string} gearSlot
  * @property {string} requires
  * @property {string} requiresName
  * @property {boolean} locked
  * @property {string} lockReason
+ * @property {string} tierLabel Loja que compra: tipo de criatura (ex.: "Criatura forte")
  */
 
 /**
@@ -36,6 +39,7 @@
  * @property {string} title
  * @property {string} subtitle
  * @property {string} description
+ * @property {"buy"|"sell"} mode "sell": a loja compra itens do jogador
  */
 
 const state = {
@@ -51,6 +55,7 @@ const state = {
     title: "Emporio do Beco",
     subtitle: "Pocoes, doces e bugigangas",
     description: "Pocoes, doces e bugigangas para a sua vida em Hogwarts.",
+    mode: "buy",
   },
   category: "Todos",
   search: "",
@@ -95,6 +100,12 @@ const ledeEl = /** @type {HTMLElement} */ (document.getElementById("shop-lede"))
 const countEl = /** @type {HTMLElement} */ (document.getElementById("item-count"));
 const searchEl = /** @type {HTMLInputElement} */ (document.getElementById("search"));
 const sortButtons = /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll(".sort-btn"));
+const modeLabelEl = /** @type {HTMLElement} */ (document.getElementById("mode-label"));
+
+/** Loja que compra itens do jogador (ex.: Cacador de Criaturas). */
+function isSell() {
+  return state.data.mode === "sell";
+}
 
 /** @type {number|null} */
 let statusTimer = null;
@@ -147,6 +158,7 @@ function priceNode(amount) {
  */
 function medal(item, large = false) {
   const box = el("span", large ? "medal lg" : "medal");
+  if (item.gearIcon) box.classList.add("is-gear");
   const letter = () => {
     box.replaceChildren();
     box.textContent = item.name.charAt(0).toUpperCase();
@@ -154,6 +166,12 @@ function medal(item, large = false) {
 
   /** @type {string[]} */
   const sources = [];
+  if (item.gearIcon) {
+    sources.push(`icons/gear/${item.gearIcon}.webp`);
+    // Versao da casa sem arquivo: cai no visual padrao da peca.
+    const base = item.gearIcon.replace(/_(gryffindor|hufflepuff|ravenclaw|slytherin)$/, "");
+    if (base !== item.gearIcon) sources.push(`icons/gear/${base}.webp`);
+  }
   if (item.nativeIcon) sources.push(`icons/native/${item.nativeIcon}.png`);
   if (ITEM_ART_IDS.has(item.id)) sources.push(`icons/items/${encodeURIComponent(item.id)}.svg`);
   if (sources.length === 0) {
@@ -182,6 +200,7 @@ function remainingRoom(item) {
 
 /** Maior quantidade que o jogador pode comprar agora (0 = nenhuma). @param {ShopItem} item */
 function maxBuyable(item) {
+  if (isSell()) return Math.max(0, item.owned);
   if (item.locked) return 0;
   const room = item.stackable ? remainingRoom(item) : item.owned > 0 ? 0 : 1;
   const affordable = item.price > 0 ? Math.floor(state.data.balance / item.price) : room;
@@ -190,6 +209,7 @@ function maxBuyable(item) {
 
 /** Quantidade maxima do seletor (mesmo sem saldo, para mostrar o total). @param {ShopItem} item */
 function maxSelectable(item) {
+  if (isSell()) return Math.max(1, item.owned);
   if (!item.stackable) return 1;
   return Math.max(1, remainingRoom(item));
 }
@@ -227,6 +247,7 @@ function renderHeader() {
     .join(" - ");
   ledeEl.textContent = lede || "Pocoes, doces e bugigangas para a sua vida em Hogwarts.";
   countEl.textContent = String(data.items.length);
+  if (modeLabelEl) modeLabelEl.textContent = isSell() ? "Vender" : "Comprar";
   balanceEl.textContent = formatNumber(data.balance);
   document.title = `${titleEl.textContent} - Hogwarts RP`;
 }
@@ -243,6 +264,7 @@ function renderTabs() {
         state.category = category;
         renderTabs();
         renderGrid();
+        renderDetail();
       });
       return button;
     })
@@ -261,6 +283,7 @@ function renderSort() {
 
 /** @param {ShopItem} item */
 function cardNote(item) {
+  if (isSell()) return item.owned > 0 ? { text: `Você tem ${formatNumber(item.owned)}`, muted: false } : { text: "Você não tem", muted: true };
   if (item.locked) return { text: "Bloqueado", muted: true };
   if (!item.stackable && item.owned > 0) return { text: "Já possui", muted: true };
   if (item.stackable && remainingRoom(item) === 0) return { text: "Limite atingido", muted: true };
@@ -285,10 +308,12 @@ function renderGrid() {
       card.classList.toggle("is-selected", item.id === state.selectedId);
       card.addEventListener("click", () => selectItem(item.id, true));
 
-      const stock = el("span", "card-stock", "∞");
-      stock.title = "Estoque ilimitado";
+      const stock = el("span", "card-stock", isSell() ? `x${formatNumber(item.owned)}` : "∞");
+      stock.title = isSell() ? "Quantidade no seu inventário" : "Estoque ilimitado";
+      if (isSell() && item.owned <= 0) card.classList.add("is-empty");
       const note = cardNote(item);
       const noteEl = el("span", note.muted ? "card-note is-muted" : "card-note", note.text);
+      if (isSell() && item.owned > 0) noteEl.classList.add("is-owned");
       const price = el("span", "card-price");
       price.append(el("span", "coin"), document.createTextNode(formatNumber(item.price)));
 
@@ -302,6 +327,10 @@ function renderDetail() {
   const item = selectedItem();
   if (!item) {
     detailEl.replaceChildren(el("div", "detail-empty", "Escolha um item."));
+    return;
+  }
+  if (isSell()) {
+    renderSellDetail(item);
     return;
   }
 
@@ -323,6 +352,9 @@ function renderDetail() {
   fragment.append(divider);
 
   fragment.append(el("p", "detail-desc", item.description || "Sem descrição."));
+  if (item.effect === "gear") {
+    fragment.append(el("p", "detail-req", "Vai para o inventário (ESC). Use a peça lá para vestir ou tirar."));
+  }
   if (item.locked && item.lockReason) fragment.append(el("p", "detail-lock", item.lockReason));
   else if (item.requiresName) fragment.append(el("p", "detail-req", `Requer: ${item.requiresName}`));
 
@@ -409,6 +441,98 @@ function renderDetail() {
   detailEl.replaceChildren(fragment);
 }
 
+/** Detalhe da loja que compra: quantidade a vender, MÁX e quanto vai receber. @param {ShopItem} item */
+function renderSellDetail(item) {
+  const fragment = document.createDocumentFragment();
+  fragment.append(medal(item, true));
+  fragment.append(el("div", "detail-category", item.category));
+  fragment.append(el("h2", "detail-name", item.name));
+
+  const chips = el("div", "detail-chips");
+  if (item.tierLabel) {
+    const tierChip = el("span", "", "");
+    tierChip.append(el("b", "", item.tierLabel));
+    chips.append(tierChip);
+  }
+  const ownedChip = el("span", "", "Você tem ");
+  ownedChip.append(el("b", "", formatNumber(item.owned)));
+  chips.append(ownedChip);
+  fragment.append(chips);
+
+  const divider = el("div", "divider");
+  divider.append(el("span", "diamond"));
+  fragment.append(divider);
+  fragment.append(el("p", "detail-desc", item.description || "Sem descrição."));
+
+  const hasItem = item.owned > 0;
+  const selectMax = maxSelectable(item);
+  state.quantity = Math.max(1, Math.min(selectMax, state.quantity));
+
+  fragment.append(el("div", "qty-label", "Quantidade a vender"));
+  const qty = el("div", "qty");
+  const minus = /** @type {HTMLButtonElement} */ (el("button", "qty-btn", "−"));
+  minus.type = "button";
+  minus.disabled = !hasItem || state.quantity <= 1;
+  minus.addEventListener("click", () => setQuantity(state.quantity - 1));
+
+  const input = /** @type {HTMLInputElement} */ (el("input", "qty-value"));
+  input.type = "text";
+  input.inputMode = "numeric";
+  input.value = String(state.quantity);
+  input.disabled = !hasItem;
+  input.addEventListener("change", () => setQuantity(Number.parseInt(input.value, 10) || 1));
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") input.blur();
+  });
+
+  const plus = /** @type {HTMLButtonElement} */ (el("button", "qty-btn", "+"));
+  plus.type = "button";
+  plus.disabled = !hasItem || state.quantity >= selectMax;
+  plus.addEventListener("click", () => setQuantity(state.quantity + 1));
+
+  const max = /** @type {HTMLButtonElement} */ (el("button", "qty-max", "MÁX"));
+  max.type = "button";
+  max.disabled = !hasItem || state.quantity >= item.owned;
+  max.title = "Vender tudo o que você tem deste item";
+  max.addEventListener("click", () => setQuantity(Math.max(1, item.owned)));
+  qty.append(minus, input, plus, max);
+  fragment.append(qty);
+
+  const total = item.price * state.quantity;
+  const summary = el("div", "summary");
+  /** @param {string} label @param {Node} value @param {string} [extra] */
+  const row = (label, value, extra = "") => {
+    const line = el("div", `summary-row ${extra}`.trim());
+    line.append(el("span", "", label), value);
+    return line;
+  };
+  summary.append(row("Paga por unidade", priceNode(item.price)));
+  summary.append(row("Você recebe", priceNode(hasItem ? total : 0), "total"));
+  summary.append(row("Saldo depois", priceNode(state.data.balance + (hasItem ? total : 0))));
+  fragment.append(summary);
+
+  const button = /** @type {HTMLButtonElement} */ (el("button", "buy"));
+  button.type = "button";
+  if (state.pending.has(item.id)) {
+    button.textContent = "Enviando...";
+    button.disabled = true;
+  } else if (!hasItem) {
+    button.textContent = "Você não tem este item";
+    button.disabled = true;
+  } else {
+    button.textContent = `Vender ${state.quantity > 1 ? `${formatNumber(state.quantity)} ` : ""}por ${formatNumber(total)} ${total === 1 ? "galeão" : "galeões"}`;
+    button.addEventListener("click", () => sell(item));
+  }
+  fragment.append(button);
+
+  const status = el("p", "status", state.status.message);
+  if (state.status.kind === "success") status.classList.add("is-success");
+  if (state.status.kind === "error") status.classList.add("is-error");
+  fragment.append(status);
+
+  detailEl.replaceChildren(fragment);
+}
+
 function renderAll() {
   renderHeader();
   renderTabs();
@@ -482,6 +606,24 @@ function buy(item) {
   );
 }
 
+/** @param {ShopItem} item */
+function sell(item) {
+  if (state.pending.size > 0 || item.owned <= 0) return;
+  const quantity = Math.max(1, Math.min(item.owned, state.quantity));
+  state.pending.add(item.id);
+  state.lastBuy = { id: item.id, name: item.name, quantity };
+  setStatus(`Vendendo ${quantity > 1 ? `${quantity}x ` : ""}${item.name}...`, "info");
+
+  callEvent(
+    "hcrp-economy:sell",
+    JSON.stringify({
+      itemId: item.id,
+      quantity,
+      vendorId: state.data.vendorId || "",
+    })
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Dados do servidor
 // ---------------------------------------------------------------------------
@@ -511,10 +653,13 @@ function parseShopData(raw) {
       effect: typeof item.effect === "string" ? item.effect : "none",
       effectText: typeof item.effectText === "string" ? item.effectText : "",
       nativeIcon: typeof item.nativeIcon === "string" ? item.nativeIcon.toLowerCase().replace(/[^a-z0-9]/g, "") : "",
+      gearIcon: typeof item.gearIcon === "string" ? item.gearIcon.toLowerCase().replace(/[^a-z0-9_]/g, "") : "",
+      gearSlot: typeof item.gearSlot === "string" ? item.gearSlot : "",
       requires: typeof item.requires === "string" ? item.requires : "",
       requiresName: typeof item.requiresName === "string" ? item.requiresName : "",
       locked: Boolean(item.locked),
       lockReason: typeof item.lockReason === "string" ? item.lockReason : "",
+      tierLabel: typeof item.tierLabel === "string" ? item.tierLabel : "",
     }));
 
   const categories = Array.isArray(data.categories)
@@ -532,6 +677,7 @@ function parseShopData(raw) {
     title: typeof data.title === "string" ? data.title : "Emporio do Beco",
     subtitle: typeof data.subtitle === "string" ? data.subtitle : "",
     description: typeof data.description === "string" ? data.description : "",
+    mode: data.mode === "sell" ? "sell" : "buy",
   };
 }
 
@@ -561,7 +707,8 @@ window.addEventListener("hcrp-economy:data", (event) => {
   renderAll();
   if (wasPending && lastBuy) {
     state.quantity = 1;
-    setStatus(`Comprou ${lastBuy.quantity > 1 ? `${lastBuy.quantity}x ` : ""}${lastBuy.name}.`, "success");
+    const verb = isSell() ? "Vendeu" : "Comprou";
+    setStatus(`${verb} ${lastBuy.quantity > 1 ? `${lastBuy.quantity}x ` : ""}${lastBuy.name}.`, "success");
     state.lastBuy = null;
   }
 });
@@ -569,7 +716,11 @@ window.addEventListener("hcrp-economy:data", (event) => {
 window.addEventListener("hcrp-economy:error", (event) => {
   const payload = /** @type {CustomEvent} */ (event).detail;
   const message =
-    payload && typeof payload.message === "string" ? payload.message : "Não foi possível concluir a compra.";
+    payload && typeof payload.message === "string"
+      ? payload.message
+      : isSell()
+        ? "Não foi possível concluir a venda."
+        : "Não foi possível concluir a compra.";
   state.pending.clear();
   state.lastBuy = null;
   renderGrid();

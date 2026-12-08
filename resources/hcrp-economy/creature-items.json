@@ -1,0 +1,108 @@
+{
+  "_comment": "Itens que o Caçador de Criaturas compra. 'tier' escolhe o preço em 'tiers' (galeões por unidade): 'normal' e 'forte' para criaturas, 'coleta' para o que se coleta no chão. 'category' é a aba da loja (padrão: 'creature'). Para um item novo, copie uma linha e troque itemId (id do jogo), name, category/creature e tier. 'icon' é o arquivo em ui/icons/native sem .png (vazio = derivado do itemId). Reinicie o servidor após editar.",
+  "version": 1,
+  "tiers": {
+    "normal": {
+      "label": "Criatura comum",
+      "price": 1
+    },
+    "forte": {
+      "label": "Criatura forte",
+      "price": 2
+    },
+    "coleta": {
+      "label": "Coleta do chão",
+      "price": 1
+    }
+  },
+  "items": [
+    {
+      "itemId": "Spider_Fang",
+      "name": "Presa de Aranha",
+      "creature": "Aranhas",
+      "tier": "normal",
+      "icon": "spiderfang",
+      "description": "Presa arrancada de aranhas venenosas e acromântulas."
+    },
+    {
+      "itemId": "Dugbog_Pellet",
+      "name": "Língua de Dugbog",
+      "creature": "Dugbogs",
+      "tier": "normal",
+      "icon": "dugbogtongue",
+      "description": "Deixada pelos dugbogs dos pântanos e lagos."
+    },
+    {
+      "itemId": "StenchOfTheDead",
+      "name": "Fedor dos Mortos",
+      "creature": "Inferi",
+      "tier": "normal",
+      "icon": "stenchofthedead",
+      "description": "Resto pútrido dos inferi. Muito procurado pelos pocionistas."
+    },
+    {
+      "itemId": "AshwinderEggs",
+      "name": "Ovos de Ashwinder",
+      "creature": "Ashwinders",
+      "tier": "normal",
+      "icon": "ashwindereggs",
+      "description": "Ovos quentes deixados pelas cobras ashwinder."
+    },
+    {
+      "itemId": "Wolf_Byproduct",
+      "name": "Pelo de Lobo",
+      "creature": "Lobos",
+      "tier": "normal",
+      "icon": "wolfbyproduct",
+      "description": "Pelo grosso dos lobos da floresta."
+    },
+    {
+      "itemId": "TrollMucus",
+      "name": "Muco de Trasgo",
+      "creature": "Trasgos",
+      "tier": "forte",
+      "icon": "trollmucus",
+      "description": "Muco espesso de trasgo. Só os caçadores mais corajosos conseguem."
+    },
+    {
+      "itemId": "LeapingToadstool_Byproduct",
+      "name": "Cogumelo Saltitante",
+      "category": "Coleta",
+      "tier": "coleta",
+      "icon": "leapingtoadstoolbyproduct",
+      "description": "Chapéu de cogumelo saltitante, colhido no chão das florestas."
+    },
+    {
+      "itemId": "HorklumpJuice",
+      "name": "Suco de Horklump",
+      "category": "Coleta",
+      "tier": "coleta",
+      "icon": "horklumpjuice",
+      "description": "Suco espremido dos horklumps que brotam no chão."
+    },
+    {
+      "itemId": "LacewingFlies",
+      "name": "Moscas Lacewing",
+      "category": "Coleta",
+      "tier": "coleta",
+      "icon": "lacewingflies",
+      "description": "Moscas apanhadas nos ninhos espalhados pelo campo."
+    },
+    {
+      "itemId": "LeechJuice",
+      "name": "Suco de Sanguessuga",
+      "category": "Coleta",
+      "tier": "coleta",
+      "icon": "leechjuice",
+      "description": "Suco tirado das sanguessugas das margens e pântanos."
+    },
+    {
+      "itemId": "Moonstone",
+      "name": "Pedra da Lua",
+      "category": "Coleta",
+      "tier": "coleta",
+      "icon": "moonstone",
+      "description": "Pedra extraída dos depósitos de pedra da lua."
+    }
+  ]
+}

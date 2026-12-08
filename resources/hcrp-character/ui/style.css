@@ -134,3 +134,17 @@ html, body {
 .cta:hover { filter: brightness(1.1); }
 .cta:disabled { filter: grayscale(0.6) brightness(0.7); cursor: default; }
 .form-error + .cta { margin-top: 0; }
+.cta-ghost {
+  width: 100%;
+  margin-top: 8px;
+  padding: 9px 10px;
+  border: 1px solid rgba(200, 169, 106, 0.45);
+  background: rgba(10, 12, 18, 0.6);
+  color: var(--gold);
+  font: 700 10px var(--sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.cta-ghost:hover { border-color: var(--gold); }
+.cta-ghost[hidden] { display: none; }

@@ -1,14 +1,14 @@
 {
   "name": "hcrp-admin",
   "version": "0.1.0",
-  "description": "Painel administrativo em Web View para itens, criaturas, varinhas, magias, economia e teleporte",
+  "description": "ACCIO Admin: painel administrativo em Web View para jogadores, itens, magias, teleporte, mundo e criaturas",
   "author": "Hogwarts RP",
   "mafiahub": {
     "serverScripts": ["server/main.js"],
     "clientScripts": ["client/main.js"],
     "files": ["ui/**"],
     "exports": ["spells"],
-    "resourceDependencies": ["hcrp-core", "hcrp-economy"],
+    "resourceDependencies": ["hcrp-core", "hcrp-economy", "hcrp-escmenu", "hcrp-hud"],
     "errorBehavior": "stop"
   }
 }

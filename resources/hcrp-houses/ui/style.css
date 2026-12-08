@@ -180,29 +180,14 @@ body {
 .dialogue {
   position: fixed;
   left: 50%;
-  bottom: calc(9vh + 22px);
-  width: min(980px, calc(100% - 48px));
+  bottom: calc(9vh + 26px);
+  width: min(720px, calc(100% - 48px));
   transform: translateX(-50%);
-  padding: 18px 26px 18px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background:
-    linear-gradient(180deg, rgba(36, 31, 26, 0.9), rgba(13, 12, 12, 0.94)),
-    var(--panel);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   animation: rise 0.6s ease both;
   cursor: default;
-}
-
-.dialogue::before {
-  content: "";
-  position: absolute;
-  top: 8px;
-  left: 26px;
-  right: 26px;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--gold), transparent);
-  opacity: 0.55;
 }
 
 @keyframes rise {
@@ -216,22 +201,69 @@ body {
   }
 }
 
+/* Pergaminho escuro: cantos bem arredondados, bordas queimadas e um leve grao. */
+.scroll {
+  position: relative;
+  width: 100%;
+  padding: 20px 40px 22px;
+  border: 1px solid rgba(212, 175, 55, 0.22);
+  border-radius: 26px;
+  background:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.9  0 0 0 0 0.78  0 0 0 0 0.55  0 0 0 0.07 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"),
+    radial-gradient(ellipse 80% 90% at 50% 45%, rgba(66, 52, 35, 0.94), rgba(38, 29, 20, 0.95) 62%, rgba(22, 17, 12, 0.97));
+  box-shadow:
+    inset 0 0 34px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 236, 190, 0.06),
+    0 18px 48px rgba(0, 0, 0, 0.55);
+  text-align: center;
+}
+
+/* Fio dourado no rodape do pergaminho. */
+.scroll::after {
+  content: "";
+  position: absolute;
+  left: 22%;
+  right: 22%;
+  bottom: 9px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gold), transparent);
+  opacity: 0.4;
+}
+
 .speaker {
-  margin: 4px 0 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 0 0 8px;
+  font-family: var(--serif);
   font-size: 11px;
-  letter-spacing: 0.34em;
+  letter-spacing: 0.32em;
   text-transform: uppercase;
   color: var(--gold);
+}
+
+.speaker::before,
+.speaker::after {
+  content: "";
+  width: 46px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gold-dim));
+}
+
+.speaker::after {
+  transform: scaleX(-1);
 }
 
 .speech {
   min-height: 2.9em;
   margin: 0;
   font-family: var(--serif);
-  font-size: clamp(17px, 1.45vw, 23px);
-  line-height: 1.45;
+  font-size: clamp(17px, 1.4vw, 22px);
+  line-height: 1.5;
   color: var(--ink);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  text-wrap: balance;
 }
 
 .speech.is-typing::after {
@@ -277,58 +309,95 @@ body {
 }
 
 /* ------------------------------------------------------------------ */
-/* Respostas                                                           */
+/* Respostas: balao logo abaixo do pergaminho, em lista                */
 /* ------------------------------------------------------------------ */
 
+/* Recolhido enquanto o Chapeu fala; abre (e empurra o pergaminho para cima) na pergunta. */
+.balloon {
+  width: min(440px, 100%);
+  max-height: 0;
+  padding-top: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: max-height 0.38s ease, padding-top 0.38s ease, opacity 0.3s ease;
+}
+
+.dialogue.has-options .balloon {
+  max-height: 420px;
+  padding-top: 14px;
+  opacity: 1;
+}
+
+.balloon-body {
+  position: relative;
+  padding: 8px;
+  border: 1px solid rgba(212, 175, 55, 0.26);
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(40, 31, 21, 0.95), rgba(20, 16, 12, 0.96));
+  box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.5), 0 14px 34px rgba(0, 0, 0, 0.5);
+}
+
+/* Setinha do balao apontando para a fala. */
+.balloon-body::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  border-top: 1px solid rgba(212, 175, 55, 0.26);
+  border-left: 1px solid rgba(212, 175, 55, 0.26);
+  background: rgb(40, 31, 21);
+  transform: translateX(-50%) rotate(45deg);
+}
+
 .options {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin: 16px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
   padding: 0;
   list-style: none;
   opacity: 0;
-  transform: translateY(8px);
-  transition: opacity 0.35s ease, transform 0.35s ease;
+  transition: opacity 0.3s ease 0.08s;
 }
 
 .options.is-visible {
   opacity: 1;
-  transform: none;
 }
 
 .option {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 12px;
   width: 100%;
-  height: 100%;
-  padding: 12px 14px;
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 4px;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.008)),
-    rgba(8, 8, 9, 0.55);
+  padding: 9px 14px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: transparent;
   color: var(--ink);
-  font: inherit;
-  font-size: 14px;
-  line-height: 1.45;
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 1.35;
   text-align: left;
   cursor: pointer;
-  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease, opacity 160ms ease;
+  transition: border-color 160ms ease, background 160ms ease, color 160ms ease, opacity 160ms ease;
 }
 
 .option:hover:not(:disabled) {
-  transform: translateY(-2px);
   border-color: var(--gold-dim);
-  background:
-    linear-gradient(180deg, rgba(212, 175, 55, 0.12), rgba(212, 175, 55, 0.02)),
-    rgba(10, 10, 11, 0.72);
+  background: linear-gradient(90deg, rgba(212, 175, 55, 0.16), rgba(212, 175, 55, 0.03));
+  color: #fff6df;
+}
+
+.option:hover:not(:disabled) .option-key {
+  border-color: var(--gold);
+  background: rgba(212, 175, 55, 0.18);
 }
 
 .option:focus-visible {
   outline: 2px solid var(--gold);
-  outline-offset: 2px;
+  outline-offset: 1px;
 }
 
 .option:disabled {
@@ -339,7 +408,8 @@ body {
 .option.is-chosen {
   opacity: 1;
   border-color: var(--gold);
-  box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.4), 0 0 18px rgba(212, 175, 55, 0.25);
+  background: linear-gradient(90deg, rgba(212, 175, 55, 0.2), rgba(212, 175, 55, 0.04));
+  box-shadow: 0 0 16px rgba(212, 175, 55, 0.22);
 }
 
 .option-key {
@@ -349,17 +419,20 @@ body {
   width: 24px;
   height: 24px;
   border: 1px solid var(--gold-dim);
-  border-radius: 2px;
+  border-radius: 50%;
   color: var(--gold);
   font-family: var(--serif);
-  font-size: 13px;
+  font-size: 12px;
+  transition: border-color 160ms ease, background 160ms ease;
 }
 
 .hint {
-  margin: 12px 0 0;
+  margin: 6px 0 2px;
   text-align: center;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  opacity: 0.8;
 }
 
 /* ------------------------------------------------------------------ */
@@ -545,7 +618,7 @@ body {
 }
 
 @media (max-width: 760px) {
-  .options {
-    grid-template-columns: 1fr;
+  .scroll {
+    padding: 18px 22px 20px;
   }
 }

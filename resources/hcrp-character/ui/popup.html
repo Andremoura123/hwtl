@@ -103,6 +103,14 @@
         }
       });
 
+      // ESC fecha (menos durante o sorteio). Sem sortear, a revelacao volta no proximo login.
+      window.addEventListener("keydown", function (event) {
+        if (event.key !== "Escape" || state === "spinning") return;
+        event.preventDefault();
+        $("action").disabled = true;
+        if (typeof callEvent === "function") callEvent("hcrp-character:popup-close", null);
+      });
+
       window.addEventListener("hcrp-character:popup-show", function () {
         requestAnimationFrame(function () { $("box").classList.add("is-visible"); });
       });

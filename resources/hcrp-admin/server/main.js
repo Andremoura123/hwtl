@@ -273,6 +273,18 @@ function saveState() {
   }
 }
 
+/** Trancar este LockID tira o feitico basico (clique esquerdo). */
+const BASIC_CAST_LOCK_ID = "Spell_Stupefy";
+
+/** @param {Player} player */
+function playerHasWand(player) {
+  try {
+    return typeof core.hasWand === "function" ? core.hasWand(player) === true : true;
+  } catch {
+    return true;
+  }
+}
+
 /**
  * @param {Player} player
  */
@@ -285,12 +297,23 @@ function syncSavedSpellsToPlayer(player) {
     bonusLoadouts: DEFAULT_BONUS_LOADOUTS,
   };
 
+  const lockIds = Array.isArray(saved.lockIds) ? saved.lockIds : [];
+  // Magia que a equipe nao liberou fica trancada (o jogo pode trazer algumas
+  // do save). O Spell_Stupefy fica de fora: trancar ele tira o feitico basico.
+  const relockIds = new Set(Array.isArray(saved.relockIds) ? saved.relockIds : []);
+  for (const preset of SPELL_PRESETS) {
+    if (preset.lockId !== BASIC_CAST_LOCK_ID && !lockIds.includes(preset.lockId)) relockIds.add(preset.lockId);
+  }
+  // Sem varinha (personagem novo ate comprar uma): nao lanca nada.
+  const noWand = !playerHasWand(player);
+
   player.emit(
     "hcrp-admin:applySpellPolicy",
     JSON.stringify({
-      lockIds: Array.isArray(saved.lockIds) ? saved.lockIds : [],
-      relockIds: Array.isArray(saved.relockIds) ? saved.relockIds : [],
+      lockIds,
+      relockIds: Array.from(relockIds),
       bonusLoadouts: Number.isInteger(saved.bonusLoadouts) ? saved.bonusLoadouts : DEFAULT_BONUS_LOADOUTS,
+      noWand,
     })
   );
 }
@@ -1327,16 +1350,36 @@ Events.on("loadingFinished", (player) => {
   syncSavedSpellsToPlayer(player);
 });
 
+// Comprou (ou perdeu) a varinha: libera ou bloqueia os feiticos na hora.
+Events.on("hcrp-core:wandChanged", (/** @type {any} */ who) => {
+  const player = /** @type {Player} */ (who);
+  if (player && player.connected) syncSavedSpellsToPlayer(player);
+});
+
+// Personagem novo: a conta comeca do zero, sem magias liberadas.
+Events.on("hcrp-core:characterCreated", (/** @type {any} */ who) => {
+  const player = /** @type {Player} */ (who);
+  if (!player || !player.accountId) return;
+  if (adminState.playerSpells[player.accountId]) {
+    delete adminState.playerSpells[player.accountId];
+    saveState();
+    console.log(`[${RESOURCE_NAME}] ${player.nickname}: personagem novo, magias liberadas apagadas.`);
+  }
+  syncSavedSpellsToPlayer(player);
+});
+
 Events.on("playerDisconnected", (player) => {
   clientSpellStates.delete(player.id);
 });
 
 Events.on("chatCommand", (player, _message, command) => {
+  if (core.isDeathLocked && core.isDeathLocked(player)) return;
   if (command.toLowerCase() !== "admin") return;
   openAdminPanel(player);
 });
 
 Events.onClient("hcrp-admin:requestOpen", (player) => {
+  if (core.isDeathLocked && core.isDeathLocked(player)) return;
   openAdminPanel(player);
 });
 
@@ -1350,6 +1393,7 @@ Events.onClient("hcrp-admin:reportSpellState", (player, payload) => {
 });
 
 Events.onClient("hcrp-admin:action", (player, payload) => {
+  if (core.isDeathLocked && core.isDeathLocked(player)) return;
   if (!core.isAdmin(player)) {
     sendFeedback(player, false, "Acesso negado: voce nao e administrador.");
     return;

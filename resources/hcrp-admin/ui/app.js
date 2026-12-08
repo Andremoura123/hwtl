@@ -1,6 +1,23 @@
 /**
- * Interface do Painel Administrativo (Web View).
+ * ACCIO Admin - interface do painel administrativo (Web View).
+ *
+ * Fala com o servidor so por "hcrp-admin:action" (mesmas acoes de antes).
+ * Os icones e o logo vem de outros resources (hcrp-escmenu e hcrp-hud).
  */
+
+// No jogo os arquivos ficam em fw://resources/...; no preview local (http) os
+// resources sao servidos a partir da pasta resources/.
+const ASSET_ROOT = /^https?:$/.test(location.protocol) ? "../.." : "fw://resources";
+
+/** @param {string} path */
+function asset(path) {
+  return `${ASSET_ROOT}/${path}`;
+}
+
+/** @type {(name: string, data: unknown) => void} */
+const emitToClient =
+  // @ts-ignore - callEvent existe so dentro da Web View do ArcaneMP.
+  typeof callEvent === "function" ? callEvent : (name, data) => console.info("[preview] callEvent", name, data);
 
 /** @type {any} */
 const uiState = {
@@ -10,128 +27,156 @@ const uiState = {
   itemSource: "native",
   catalogItems: [],
   catalogTotal: 0,
+  catalogLoaded: false,
   pendingSpellKey: /** @type {string|null} */ (null),
-  catalogRequest: /** @type {"quick"|"detail"|null} */ (null),
+};
+
+const PAGES = {
+  players: { title: "Jogadores", sub: "Quem está no castelo agora. Escolha um nome para ver as ações." },
+  items: { title: "Itens", sub: "Dar ou retirar itens da bolsa do jogador escolhido." },
+  spells: { title: "Magias", sub: "Liberar feitiços, montar as teclas e cuidar da varinha." },
+  teleport: { title: "Teleporte", sub: "Ir até alguém, trazer, usar coordenadas e locais salvos." },
+  world: { title: "Mundo", sub: "Horário, clima, Taça das Casas e anúncios." },
+  creatures: { title: "Criaturas", sub: "Feras mágicas e NPCs no mundo." },
 };
 
 /** Rotulos das 4 teclas do diamante (teclas 1-4 no jogo). */
-const SPELL_KEY_LABELS = [
-  "Tecla 1 (cima)",
-  "Tecla 2 (direita)",
-  "Tecla 3 (baixo)",
-  "Tecla 4 (esquerda)",
-];
+const SPELL_KEY_LABELS = ["1 · cima", "2 · direita", "3 · baixo", "4 · esquerda"];
+
+const HOUSES = ["Gryffindor", "Hufflepuff", "Ravenclaw", "Slytherin"];
 
 const HOUSE_PT = {
-  Gryffindor: "Grifinoria",
+  Gryffindor: "Grifinória",
   Hufflepuff: "Lufa-Lufa",
   Ravenclaw: "Corvinal",
   Slytherin: "Sonserina",
   Unaffiliated: "Sem casa",
 };
 
+const HOUSE_CREST = {
+  Gryffindor: "grifinoria",
+  Hufflepuff: "lufa-lufa",
+  Ravenclaw: "corvinal",
+  Slytherin: "sonserina",
+};
+
+/** Arte por tipo de item quando o icone do jogo nao existe. */
+const KIND_ART = {
+  item: "potion",
+  gear: "tool",
+  tool: "tool",
+  mount: "broom",
+};
+
+/** @param {string} id */
+const $ = (id) => /** @type {any} */ (document.getElementById(id));
+
 const el = {
-  targetSelect: /** @type {HTMLSelectElement} */ (document.getElementById("targetSelect")),
-  selectSelfBtn: /** @type {HTMLButtonElement} */ (document.getElementById("selectSelfBtn")),
-  refreshBtn: /** @type {HTMLButtonElement} */ (document.getElementById("refreshBtn")),
-  closeBtn: /** @type {HTMLButtonElement} */ (document.getElementById("closeBtn")),
-  invulnOnBtn: /** @type {HTMLButtonElement} */ (document.getElementById("invulnOnBtn")),
-  invulnOffBtn: /** @type {HTMLButtonElement} */ (document.getElementById("invulnOffBtn")),
-  toast: /** @type {HTMLElement} */ (document.getElementById("toast")),
-  targetName: /** @type {HTMLElement} */ (document.getElementById("targetName")),
-  targetHouseBadge: /** @type {HTMLElement} */ (document.getElementById("targetHouseBadge")),
-  targetIdMeta: /** @type {HTMLElement} */ (document.getElementById("targetIdMeta")),
-  targetGalleonsMeta: /** @type {HTMLElement} */ (document.getElementById("targetGalleonsMeta")),
-  targetHealthMeta: /** @type {HTMLElement} */ (document.getElementById("targetHealthMeta")),
-  targetMapMeta: /** @type {HTMLElement} */ (document.getElementById("targetMapMeta")),
-  targetPosMeta: /** @type {HTMLElement} */ (document.getElementById("targetPosMeta")),
-  playerCount: /** @type {HTMLElement} */ (document.getElementById("playerCount")),
-  playerSearch: /** @type {HTMLInputElement} */ (document.getElementById("playerSearch")),
-  playersList: /** @type {HTMLElement} */ (document.getElementById("playersList")),
-  moneyBalance: /** @type {HTMLElement} */ (document.getElementById("moneyBalance")),
-  moneyAmount: /** @type {HTMLInputElement} */ (document.getElementById("moneyAmount")),
-  resetHouseBtn: /** @type {HTMLButtonElement|null} */ (document.getElementById("resetHouseBtn")),
-  broomTierSelect: /** @type {HTMLSelectElement} */ (document.getElementById("broomTierSelect")),
-  broomSpeedInput: /** @type {HTMLInputElement} */ (document.getElementById("broomSpeedInput")),
-  catalogQuery: /** @type {HTMLInputElement} */ (document.getElementById("catalogQuery")),
-  catalogKind: /** @type {HTMLSelectElement} */ (document.getElementById("catalogKind")),
-  nativeCountInput: /** @type {HTMLInputElement} */ (document.getElementById("nativeCountInput")),
-  nativeIdentifiedCheck: /** @type {HTMLInputElement} */ (document.getElementById("nativeIdentifiedCheck")),
-  nativeEquippedCheck: /** @type {HTMLInputElement} */ (document.getElementById("nativeEquippedCheck")),
-  manualNativeId: /** @type {HTMLInputElement} */ (document.getElementById("manualNativeId")),
-  catalogMeta: /** @type {HTMLElement} */ (document.getElementById("catalogMeta")),
-  nativeCatalogList: /** @type {HTMLElement} */ (document.getElementById("nativeCatalogList")),
-  rpCatalogList: /** @type {HTMLElement} */ (document.getElementById("rpCatalogList")),
-  rpCountInput: /** @type {HTMLInputElement} */ (document.getElementById("rpCountInput")),
-  nativeCatalogPane: /** @type {HTMLElement} */ (document.getElementById("nativeCatalogPane")),
-  rpCatalogPane: /** @type {HTMLElement} */ (document.getElementById("rpCatalogPane")),
-  targetRpItemsList: /** @type {HTMLElement} */ (document.getElementById("targetRpItemsList")),
-  targetNativeItemsList: /** @type {HTMLElement} */ (document.getElementById("targetNativeItemsList")),
-  beastSpeciesSelect: /** @type {HTMLSelectElement} */ (document.getElementById("beastSpeciesSelect")),
-  beastColorSelect: /** @type {HTMLSelectElement} */ (document.getElementById("beastColorSelect")),
-  beastNameInput: /** @type {HTMLInputElement} */ (document.getElementById("beastNameInput")),
-  beastScaleInput: /** @type {HTMLInputElement} */ (document.getElementById("beastScaleInput")),
-  beastCapturableCheck: /** @type {HTMLInputElement} */ (document.getElementById("beastCapturableCheck")),
-  npcPresetSelect: /** @type {HTMLSelectElement} */ (document.getElementById("npcPresetSelect")),
-  npcCustomIdInput: /** @type {HTMLInputElement} */ (document.getElementById("npcCustomIdInput")),
-  npcDispositionSelect: /** @type {HTMLSelectElement} */ (document.getElementById("npcDispositionSelect")),
-  npcScaleInput: /** @type {HTMLInputElement} */ (document.getElementById("npcScaleInput")),
-  npcHealthInput: /** @type {HTMLInputElement} */ (document.getElementById("npcHealthInput")),
-  npcFollowCheck: /** @type {HTMLInputElement} */ (document.getElementById("npcFollowCheck")),
-  beastCount: /** @type {HTMLElement} */ (document.getElementById("beastCount")),
-  npcCount: /** @type {HTMLElement} */ (document.getElementById("npcCount")),
-  activeBeastsList: /** @type {HTMLElement} */ (document.getElementById("activeBeastsList")),
-  activeNpcsList: /** @type {HTMLElement} */ (document.getElementById("activeNpcsList")),
-  currentWandBadge: /** @type {HTMLElement} */ (document.getElementById("currentWandBadge")),
-  wandSearchInput: /** @type {HTMLInputElement} */ (document.getElementById("wandSearchInput")),
-  wandStylesList: /** @type {HTMLElement} */ (document.getElementById("wandStylesList")),
-  wandColorPicker: /** @type {HTMLInputElement} */ (document.getElementById("wandColorPicker")),
-  spellLoadoutSelect: /** @type {HTMLSelectElement} */ (document.getElementById("spellLoadoutSelect")),
-  spellSlotSelect: /** @type {HTMLSelectElement} */ (document.getElementById("spellSlotSelect")),
-  bonusLoadoutsSelect: /** @type {HTMLSelectElement} */ (document.getElementById("bonusLoadoutsSelect")),
-  liveLoadoutsBox: /** @type {HTMLElement} */ (document.getElementById("liveLoadoutsBox")),
-  customSpellInput: /** @type {HTMLInputElement} */ (document.getElementById("customSpellInput")),
-  spellFilterInput: /** @type {HTMLInputElement} */ (document.getElementById("spellFilterInput")),
-  spellCatalogList: /** @type {HTMLElement} */ (document.getElementById("spellCatalogList")),
-  tpX: /** @type {HTMLInputElement} */ (document.getElementById("tpX")),
-  tpY: /** @type {HTMLInputElement} */ (document.getElementById("tpY")),
-  tpZ: /** @type {HTMLInputElement} */ (document.getElementById("tpZ")),
-  tpYaw: /** @type {HTMLInputElement} */ (document.getElementById("tpYaw")),
-  newWarpName: /** @type {HTMLInputElement} */ (document.getElementById("newWarpName")),
-  warpsList: /** @type {HTMLElement} */ (document.getElementById("warpsList")),
-  worldHour: /** @type {HTMLInputElement} */ (document.getElementById("worldHour")),
-  worldMinute: /** @type {HTMLInputElement} */ (document.getElementById("worldMinute")),
-  worldWeatherSelect: /** @type {HTMLSelectElement} */ (document.getElementById("worldWeatherSelect")),
-  housePointsGrid: /** @type {HTMLElement} */ (document.getElementById("housePointsGrid")),
-  announceText: /** @type {HTMLInputElement} */ (document.getElementById("announceText")),
-  quickSpawnGrid: /** @type {HTMLElement} */ (document.getElementById("quickSpawnGrid")),
-  quickSpawnMeta: /** @type {HTMLElement} */ (document.getElementById("quickSpawnMeta")),
-  quickSpawnBtn: /** @type {HTMLButtonElement} */ (document.getElementById("quickSpawnBtn")),
-  addSpellBtn: /** @type {HTMLButtonElement} */ (document.getElementById("addSpellBtn")),
-  quickTpSelect: /** @type {HTMLSelectElement} */ (document.getElementById("quickTpSelect")),
+  pageTitle: $("pageTitle"),
+  pageSub: $("pageSub"),
+  targetChip: $("targetChip"),
+  targetSelect: $("targetSelect"),
+  onlineCount: $("onlineCount"),
+  toast: $("toast"),
+  // Jogadores
+  playerCount: $("playerCount"),
+  playerSearch: $("playerSearch"),
+  playersList: $("playersList"),
+  targetCrest: $("targetCrest"),
+  targetName: $("targetName"),
+  targetLine: $("targetLine"),
+  targetHealthMeta: $("targetHealthMeta"),
+  targetGalleonsMeta: $("targetGalleonsMeta"),
+  targetPosMeta: $("targetPosMeta"),
+  sendWarpSelect: $("sendWarpSelect"),
+  invulnOnBtn: $("invulnOnBtn"),
+  invulnOffBtn: $("invulnOffBtn"),
+  moneyBalance: $("moneyBalance"),
+  moneyAmount: $("moneyAmount"),
+  broomTierSelect: $("broomTierSelect"),
+  broomSpeedInput: $("broomSpeedInput"),
+  gearZeroBtn: $("gearZeroBtn"),
+  gearFullBtn: $("gearFullBtn"),
+  traitsOnBtn: $("traitsOnBtn"),
+  traitsOffBtn: $("traitsOffBtn"),
+  resetHouseBtn: $("resetHouseBtn"),
+  // Itens
+  catalogQuery: $("catalogQuery"),
+  catalogKind: $("catalogKind"),
+  nativeCountInput: $("nativeCountInput"),
+  nativeIdentifiedCheck: $("nativeIdentifiedCheck"),
+  nativeEquippedCheck: $("nativeEquippedCheck"),
+  manualNativeId: $("manualNativeId"),
+  catalogMeta: $("catalogMeta"),
+  nativeCatalogList: $("nativeCatalogList"),
+  nativeCatalogPane: $("nativeCatalogPane"),
+  rpCatalogPane: $("rpCatalogPane"),
+  rpCatalogList: $("rpCatalogList"),
+  rpCountInput: $("rpCountInput"),
+  bagOwnerName: $("bagOwnerName"),
+  targetRpItemsList: $("targetRpItemsList"),
+  targetNativeItemsList: $("targetNativeItemsList"),
+  // Magias e varinha
+  spellFilterInput: $("spellFilterInput"),
+  spellCatalogList: $("spellCatalogList"),
+  spellLoadoutSelect: $("spellLoadoutSelect"),
+  spellSlotSelect: $("spellSlotSelect"),
+  bonusLoadoutsSelect: $("bonusLoadoutsSelect"),
+  liveLoadoutsBox: $("liveLoadoutsBox"),
+  customSpellInput: $("customSpellInput"),
+  currentWandBadge: $("currentWandBadge"),
+  wandSearchInput: $("wandSearchInput"),
+  wandStylesList: $("wandStylesList"),
+  wandColorPicker: $("wandColorPicker"),
+  // Teleporte
+  tpX: $("tpX"),
+  tpY: $("tpY"),
+  tpZ: $("tpZ"),
+  tpYaw: $("tpYaw"),
+  newWarpName: $("newWarpName"),
+  warpsList: $("warpsList"),
+  // Mundo
+  worldHour: $("worldHour"),
+  worldMinute: $("worldMinute"),
+  worldWeatherSelect: $("worldWeatherSelect"),
+  housePointsGrid: $("housePointsGrid"),
+  announceText: $("announceText"),
+  // Criaturas
+  beastSpeciesSelect: $("beastSpeciesSelect"),
+  beastColorSelect: $("beastColorSelect"),
+  beastNameInput: $("beastNameInput"),
+  beastScaleInput: $("beastScaleInput"),
+  beastCapturableCheck: $("beastCapturableCheck"),
+  npcPresetSelect: $("npcPresetSelect"),
+  npcCustomIdInput: $("npcCustomIdInput"),
+  npcDispositionSelect: $("npcDispositionSelect"),
+  npcScaleInput: $("npcScaleInput"),
+  npcHealthInput: $("npcHealthInput"),
+  npcFollowCheck: $("npcFollowCheck"),
+  beastCount: $("beastCount"),
+  npcCount: $("npcCount"),
+  activeBeastsList: $("activeBeastsList"),
+  activeNpcsList: $("activeNpcsList"),
 };
 
-/** Itens exibidos na grade rapida do dashboard. */
-const quickState = {
-  items: /** @type {any[]} */ ([]),
-  qty: /** @type {Map<string, number>} */ (new Map()),
-  loaded: false,
-};
+// ---------------------------------------------------------------------------
+// Utilitarios
+// ---------------------------------------------------------------------------
 
-/**
- * @param {Record<string, unknown>} payload
- */
+/** @param {Record<string, unknown>} payload */
 function sendAction(payload) {
-  callEvent("hcrp-admin:action", JSON.stringify(payload));
+  emitToClient("hcrp-admin:action", JSON.stringify(payload));
 }
 
-/**
- * @returns {number|null}
- */
+/** @returns {number|null} */
 function currentTargetId() {
-  const val = Number(el.targetSelect.value);
-  if (Number.isInteger(val) && val > 0) return val;
-  return uiState.snapshot?.target?.id ?? uiState.snapshot?.adminId ?? null;
+  return uiState.selectedTargetId ?? uiState.snapshot?.target?.id ?? uiState.snapshot?.adminId ?? null;
+}
+
+/** @param {number} id */
+function selectTarget(id) {
+  uiState.selectedTargetId = id;
+  sendAction({ action: "getSnapshot", targetId: id });
 }
 
 /**
@@ -144,13 +189,25 @@ function setToast(text, kind = "info") {
   el.toast.classList.toggle("is-err", kind === "err");
 }
 
-/**
- * @param {string} hex
- * @returns {{ r: number, g: number, b: number }}
- */
+/** @param {string} house */
+function houseName(house) {
+  return HOUSE_PT[house] || house || "Sem casa";
+}
+
+/** @param {string} areaId */
+function areaName(areaId) {
+  if (!areaId || areaId === "Overland") return "Mundo aberto";
+  return areaId;
+}
+
+/** @param {number} n */
+function fmt(n) {
+  return Math.round(Number(n) || 0).toLocaleString("pt-BR");
+}
+
+/** @param {string} hex */
 function hexToRgb01(hex) {
-  const clean = hex.replace("#", "");
-  const num = parseInt(clean, 16);
+  const num = parseInt(hex.replace("#", ""), 16);
   return {
     r: Number((((num >> 16) & 255) / 255).toFixed(3)),
     g: Number((((num >> 8) & 255) / 255).toFixed(3)),
@@ -159,512 +216,432 @@ function hexToRgb01(hex) {
 }
 
 /**
+ * @param {string} tag
+ * @param {string} [cls]
+ * @param {string} [text]
+ */
+function make(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+/**
+ * Botao pequeno de lista.
+ * @param {string} label
+ * @param {string} cls
+ * @param {() => void} onClick
+ * @param {string} [confirmLabel] se informado, pede um segundo clique
+ */
+function makeBtn(label, cls, onClick, confirmLabel) {
+  const b = /** @type {HTMLButtonElement} */ (make("button", `btn btn-xs ${cls}`, label));
+  b.type = "button";
+  if (confirmLabel) {
+    b.dataset.confirm = confirmLabel;
+    bindConfirm(b, onClick);
+  } else {
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      onClick();
+    });
+  }
+  return b;
+}
+
+/**
+ * Acao perigosa: o primeiro clique troca o texto para "Confirmar..." e o
+ * segundo (em ate 4 s) executa.
+ * @param {HTMLElement} button
+ * @param {() => void} onConfirm
+ */
+function bindConfirm(button, onConfirm) {
+  const original = button.textContent;
+  /** @type {any} */
+  let timer = null;
+  const reset = () => {
+    clearTimeout(timer);
+    timer = null;
+    button.textContent = original;
+    button.classList.remove("is-confirming");
+  };
+  button.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (timer === null) {
+      button.textContent = button.dataset.confirm || "Confirmar";
+      button.classList.add("is-confirming");
+      timer = setTimeout(reset, 4000);
+      return;
+    }
+    reset();
+    onConfirm();
+  });
+}
+
+/**
+ * Medalhao com a primeira imagem que carregar da lista, senao a inicial.
+ * @param {string[]} sources
+ * @param {string} name
+ */
+function medal(sources, name) {
+  const box = make("span", "medal");
+  const letter = () => {
+    box.replaceChildren();
+    box.textContent = (name || "?").charAt(0).toUpperCase();
+  };
+  if (sources.length === 0) {
+    letter();
+    return box;
+  }
+  const img = document.createElement("img");
+  img.alt = "";
+  img.draggable = false;
+  let index = 0;
+  img.onerror = () => {
+    index += 1;
+    if (index < sources.length) img.src = sources[index];
+    else letter();
+  };
+  img.src = sources[0];
+  box.append(img);
+  return box;
+}
+
+/** @param {string} id */
+function nativeKey(id) {
+  return String(id || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+/**
+ * Visual de uma roupa: "Back_001_Rare" -> "back_001" (icons/gear/back_001.webp).
+ * @param {string} itemId
+ * @returns {string|null}
+ */
+function gearIconKey(itemId) {
+  const m = /^([A-Za-z]+)_(\d+|Hidden)/.exec(String(itemId || ""));
+  return m ? `${m[1]}_${m[2]}`.toLowerCase() : null;
+}
+
+/**
+ * Icone de item do jogo: roupa (icons/gear, na cor da casa do jogador
+ * escolhido quando existir), senao PNG nativo, senao arte pelo tipo.
+ */
+function nativeItemMedal(/** @type {any} */ item) {
+  const key = nativeKey(item.itemId);
+  const art = KIND_ART[item.kind] || "ingredient";
+  const sources = [];
+  const gearKey = item.kind === "gear" ? gearIconKey(item.itemId) : null;
+  if (gearKey) {
+    const house = uiState.snapshot?.target?.house;
+    if (HOUSE_CREST[house]) sources.push(asset(`hcrp-escmenu/ui/icons/gear/${gearKey}_${String(house).toLowerCase()}.webp`));
+    sources.push(asset(`hcrp-escmenu/ui/icons/gear/${gearKey}.webp`));
+  }
+  sources.push(asset(`hcrp-escmenu/ui/icons/native/${key}.png`), asset(`hcrp-escmenu/ui/icons/items/art_${art}.svg`));
+  return medal(sources, item.displayName || item.itemId);
+}
+
+/** Icone de item RP: icone do jogo indicado no catalogo, senao desenho RP. */
+function rpItemMedal(/** @type {any} */ item) {
+  const sources = [];
+  if (item.nativeIcon) sources.push(asset(`hcrp-escmenu/ui/icons/native/${nativeKey(item.nativeIcon)}.png`));
+  sources.push(asset(`hcrp-escmenu/ui/icons/items/${encodeURIComponent(item.id)}.svg`));
+  return medal(sources, item.name || item.id);
+}
+
+/** @param {string} house */
+function crestNode(house, name) {
+  const box = make("span", "crest");
+  const file = HOUSE_CREST[house];
+  if (file) {
+    const img = document.createElement("img");
+    img.alt = "";
+    img.draggable = false;
+    img.onerror = () => {
+      box.replaceChildren();
+      box.textContent = (name || "?").charAt(0).toUpperCase();
+    };
+    img.src = asset(`hcrp-escmenu/ui/icons/houses/${file}.png`);
+    box.append(img);
+  } else {
+    box.textContent = (name || "?").charAt(0).toUpperCase();
+  }
+  return box;
+}
+
+/**
+ * Linha padrao de lista: [icone] titulo/subtitulo [botoes].
  * @param {string} title
  * @param {string} sub
  * @param {HTMLElement[]} buttons
- * @returns {HTMLElement}
+ * @param {HTMLElement} [icon]
  */
-function makeRow(title, sub, buttons = []) {
-  const row = document.createElement("div");
-  row.className = "list-item";
-
-  const main = document.createElement("div");
-  main.className = "list-main";
-  const t = document.createElement("div");
-  t.className = "list-title";
-  t.textContent = title;
-  const s = document.createElement("div");
-  s.className = "list-sub";
-  s.textContent = sub;
+function makeRow(title, sub, buttons = [], icon) {
+  const row = make("div", "list-row");
+  if (icon) row.append(icon);
+  const main = make("div", "list-main");
+  const t = make("div", "list-title", title);
+  t.title = title;
+  const s = make("div", "list-sub", sub);
+  s.title = sub;
   main.append(t, s);
-
-  const actions = document.createElement("div");
-  actions.className = "list-actions";
-  for (const btn of buttons) actions.append(btn);
-
+  const actions = make("div", "list-actions");
+  actions.append(...buttons);
   row.append(main, actions);
   return row;
 }
 
-/**
- * @param {string} label
- * @param {string} cls
- * @param {() => void} onClick
- * @returns {HTMLButtonElement}
- */
-function makeBtn(label, cls, onClick) {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.className = `btn btn-xs ${cls}`;
-  b.textContent = label;
-  b.addEventListener("click", (e) => {
-    e.stopPropagation();
-    onClick();
-  });
-  return b;
+/** @param {HTMLElement} box @param {string} text */
+function showEmpty(box, text) {
+  box.replaceChildren(make("p", "empty", text));
 }
 
-function renderTargetHeader() {
+/**
+ * Preenche um <select> mantendo o valor escolhido, se ainda existir.
+ * @param {HTMLSelectElement} select
+ * @param {{ value: string, label: string }[]} options
+ */
+function fillSelect(select, options) {
+  const previous = select.value;
+  const frag = document.createDocumentFragment();
+  for (const o of options) {
+    const opt = document.createElement("option");
+    opt.value = o.value;
+    opt.textContent = o.label;
+    frag.append(opt);
+  }
+  select.replaceChildren(frag);
+  if (options.some((o) => o.value === previous)) select.value = previous;
+}
+
+// ---------------------------------------------------------------------------
+// Jogadores
+// ---------------------------------------------------------------------------
+
+function renderTargetSelect() {
+  const snap = uiState.snapshot;
+  fillSelect(
+    el.targetSelect,
+    snap.players.map((/** @type {any} */ p) => ({
+      value: String(p.id),
+      label: `${p.nickname} (ID ${p.id})${p.id === snap.adminId ? " · você" : ""}`,
+    }))
+  );
+  if (snap.target) el.targetSelect.value = String(snap.target.id);
+}
+
+function renderPlayersList() {
   const snap = uiState.snapshot;
   if (!snap) return;
 
-  const opts = document.createDocumentFragment();
+  el.playerCount.textContent = String(snap.players.length);
+  el.onlineCount.textContent = String(snap.players.length);
+
+  const filter = el.playerSearch.value.trim().toLowerCase();
+  const frag = document.createDocumentFragment();
+
   for (const p of snap.players) {
-    const opt = document.createElement("option");
-    opt.value = String(p.id);
-    const house = HOUSE_PT[p.house] || p.house;
-    opt.textContent = `#${p.id} ${p.nickname} (${house})${p.admin ? " [Admin]" : ""}`;
-    opts.append(opt);
+    const nick = String(p.nickname || "");
+    if (filter && !nick.toLowerCase().includes(filter) && !String(p.id).includes(filter)) continue;
+
+    const row = /** @type {HTMLButtonElement} */ (make("button", "player-row"));
+    row.type = "button";
+    if (p.id === snap.target?.id) row.classList.add("is-selected");
+    if (p.dead) row.classList.add("is-dead");
+
+    const main = make("span", "player-main");
+    const name = make("span", "player-name", nick);
+    if (p.id === snap.adminId) name.append(make("span", "tag", "você"));
+    else if (p.admin) name.append(make("span", "tag", "admin"));
+
+    const bits = [houseName(p.house), `ID ${p.id}`];
+    if (typeof p.ping === "number") bits.push(`${p.ping} ms`);
+    if (p.dead) bits.push("abatido");
+    main.append(name, make("span", "player-sub", bits.join(" · ")));
+
+    row.append(crestNode(p.house, nick), main);
+    row.addEventListener("click", () => selectTarget(p.id));
+    frag.append(row);
   }
-  el.targetSelect.replaceChildren(opts);
 
-  const desiredId = uiState.selectedTargetId ?? snap.target?.id ?? snap.adminId;
-  el.targetSelect.value = String(desiredId);
+  if (frag.childNodes.length === 0) {
+    showEmpty(el.playersList, filter ? "Ninguém com esse nome." : "Ninguém online.");
+  } else {
+    el.playersList.replaceChildren(frag);
+  }
+}
 
-  const t = snap.target;
+function renderPlayerDetail() {
+  const snap = uiState.snapshot;
+  const t = snap?.target;
   if (!t) return;
+
   uiState.selectedTargetId = t.id;
 
+  el.targetCrest.replaceWith((el.targetCrest = crestNode(t.house, t.nickname)));
+  el.targetCrest.id = "targetCrest";
   el.targetName.textContent = t.nickname;
-  el.targetHouseBadge.textContent = HOUSE_PT[t.house] || t.house;
-  el.targetIdMeta.textContent = `#${t.id}`;
-  el.targetGalleonsMeta.textContent = String(t.galleons);
-  el.targetHealthMeta.textContent = t.vitals ? `${Math.round(t.vitals.hp)} / ${Math.round(t.vitals.max)}` : "—";
-  el.targetMapMeta.textContent = `${t.areaId || "Overland"} (W${t.virtualWorld})`;
-  el.targetPosMeta.textContent = t.position
-    ? `${Math.round(t.position.x)}, ${Math.round(t.position.y)}, ${Math.round(t.position.z)}`
-    : "—";
+  el.targetLine.textContent = [
+    houseName(t.house),
+    `ID ${t.id}`,
+    `${areaName(t.areaId)} (mundo ${t.virtualWorld ?? 0})`,
+    t.id === snap.adminId ? "você" : t.admin ? "admin" : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
-  el.moneyBalance.textContent = String(t.galleons);
-  if (el.resetHouseBtn) {
-    // Sem casa nao ha o que resetar: o jogador ja pode fazer a cerimonia.
-    el.resetHouseBtn.disabled = !HOUSE_PT[t.house] || t.house === "Unaffiliated";
-  }
-  el.broomTierSelect.value = String(t.broomUpgradeTier ?? 1);
-  el.broomSpeedInput.value = String(t.broomSpeedMultiplier ?? 1);
+  el.targetHealthMeta.textContent = t.vitals ? `${fmt(t.vitals.hp)} / ${fmt(t.vitals.max)}` : "—";
+  el.targetGalleonsMeta.textContent = fmt(t.galleons);
+  el.targetPosMeta.textContent = t.position
+    ? `${fmt(t.position.x)}, ${fmt(t.position.y)}, ${fmt(t.position.z)}`
+    : "—";
+  el.moneyBalance.textContent = fmt(t.galleons);
+
+  // Locais salvos para "Enviar para o local".
+  const warps = snap.warps || [];
+  fillSelect(
+    el.sendWarpSelect,
+    warps.length > 0
+      ? warps.map((/** @type {any} */ w) => ({ value: String(w.id), label: w.name }))
+      : [{ value: "", label: "Nenhum local salvo" }]
+  );
+  el.sendWarpSelect.disabled = warps.length === 0;
 
   const invuln = Boolean(t.invulnerable);
   el.invulnOnBtn.classList.toggle("is-on", invuln);
   el.invulnOffBtn.classList.toggle("is-on", !invuln);
 
-  // Teleporte rapido: lugares salvos e jogadores online.
-  const tpFrag = document.createDocumentFragment();
-  const placeholder = document.createElement("option");
-  placeholder.value = "";
-  placeholder.textContent = "Escolher coordenadas / jogador";
-  tpFrag.append(placeholder);
+  el.broomTierSelect.value = String(t.broomUpgradeTier ?? 1);
+  el.broomSpeedInput.value = String(t.broomSpeedMultiplier ?? 1);
 
-  const playerGroup = document.createElement("optgroup");
-  playerGroup.label = "Jogadores";
-  for (const p of snap.players) {
-    if (p.id === snap.adminId) continue;
-    const opt = document.createElement("option");
-    opt.value = `p:${p.id}`;
-    opt.textContent = p.nickname;
-    playerGroup.append(opt);
-  }
-  if (playerGroup.children.length > 0) tpFrag.append(playerGroup);
+  const gearOn = Number(t.gearStatMultiplier ?? 1) > 0;
+  el.gearZeroBtn.classList.toggle("is-on", !gearOn);
+  el.gearFullBtn.classList.toggle("is-on", gearOn);
+  const traitsOn = t.gearTraits !== false;
+  el.traitsOnBtn.classList.toggle("is-on", traitsOn);
+  el.traitsOffBtn.classList.toggle("is-on", !traitsOn);
 
-  const warpGroup = document.createElement("optgroup");
-  warpGroup.label = "Locais salvos";
-  for (const w of snap.warps || []) {
-    const opt = document.createElement("option");
-    opt.value = `w:${w.id}`;
-    opt.textContent = w.name;
-    warpGroup.append(opt);
-  }
-  if (warpGroup.children.length > 0) tpFrag.append(warpGroup);
-
-  el.quickTpSelect.replaceChildren(tpFrag);
+  // Sem casa nao ha o que resetar: o jogador ja pode fazer a cerimonia.
+  el.resetHouseBtn.disabled = !HOUSE_CREST[t.house];
 }
 
-/**
- * Icone generico por tipo de item da grade rapida.
- * @param {string} kind
- * @returns {string}
- */
-function quickIconSvg(kind) {
-  const icons = {
-    mount: '<path d="M4 16 19 5M17 4l3 1-1 3M4 16l-1 4 4-1" /><path d="M8 12l2 2M12 8l2 2" />',
-    gear: '<path d="M9 4 4 8l2 12h12l2-12-5-4-3 2-3-2Z" /><path d="M9 9h6" />',
-    tool: '<path d="M5 4h14l-2 16H7L5 4Z" /><path d="M8 8h8M8 12h8M8 16h5" />',
-    item: '<path d="M10 3h4M10.5 3v5.2L6.6 17.4a2 2 0 0 0 1.8 2.9h7.2a2 2 0 0 0 1.8-2.9L13.5 8.2V3" /><path d="M8.4 14h7.2" />',
-  };
-  const body = icons[kind] || icons.item;
-  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">${body}</svg>`;
-}
-
-/**
- * Desenha a grade rapida de itens do dashboard.
- */
-function renderQuickSpawn() {
-  if (!el.quickSpawnGrid) return;
-
-  if (quickState.items.length === 0) {
-    const empty = document.createElement("p");
-    empty.className = "empty-note";
-    empty.textContent = quickState.loaded
-      ? "Nenhum item disponível no catálogo."
-      : "Carregando catálogo de itens...";
-    el.quickSpawnGrid.replaceChildren(empty);
-    el.quickSpawnMeta.textContent = "";
-    return;
-  }
-
-  const frag = document.createDocumentFragment();
-  let total = 0;
-
-  for (const item of quickState.items) {
-    const current = quickState.qty.get(item.itemId) ?? 1;
-    quickState.qty.set(item.itemId, current);
-    total += current;
-
-    const tile = document.createElement("div");
-    tile.className = "quick-tile";
-
-    const art = document.createElement("span");
-    art.className = "tile-art";
-    art.innerHTML = quickIconSvg(item.kind);
-
-    const name = document.createElement("span");
-    name.className = "tile-name";
-    name.textContent = item.displayName || item.itemId;
-    name.title = `${item.itemId} (${item.kindLabel || item.kind})`;
-
-    const controls = document.createElement("span");
-    controls.className = "tile-controls";
-
-    const minus = document.createElement("button");
-    minus.type = "button";
-    minus.className = "tile-btn";
-    minus.textContent = "−";
-    minus.title = "Diminuir";
-    minus.addEventListener("click", () => {
-      const value = quickState.qty.get(item.itemId) ?? 1;
-      quickState.qty.set(item.itemId, Math.max(0, value - 1));
-      renderQuickSpawn();
-    });
-
-    const qty = document.createElement("span");
-    qty.className = "tile-qty";
-    qty.textContent = String(current);
-
-    const plus = document.createElement("button");
-    plus.type = "button";
-    plus.className = "tile-btn";
-    plus.textContent = "+";
-    plus.title = "Aumentar";
-    plus.addEventListener("click", () => {
-      const value = quickState.qty.get(item.itemId) ?? 1;
-      quickState.qty.set(item.itemId, Math.min(999, value + 1));
-      renderQuickSpawn();
-    });
-
-    controls.append(minus, qty, plus);
-    tile.append(art, name, controls);
-    frag.append(tile);
-  }
-
-  el.quickSpawnGrid.replaceChildren(frag);
-  el.quickSpawnMeta.textContent = `${quickState.items.length} itens • ${total} no total`;
-}
-
-function renderPlayersTab() {
-  const snap = uiState.snapshot;
-  if (!snap) return;
-
-  el.playerCount.textContent = String(snap.players.length);
-  const filter = el.playerSearch.value.trim().toLowerCase();
-  const frag = document.createDocumentFragment();
-
-  for (const p of snap.players) {
-    const nick = (p.nickname || "").toLowerCase();
-    if (filter && !nick.includes(filter) && !String(p.id).includes(filter)) continue;
-
-    const row = document.createElement("div");
-    row.className = "list-item player-row is-clickable";
-    if (p.id === snap.target?.id) row.classList.add("is-selected");
-    if (p.dead) row.classList.add("is-dead");
-
-    const main = document.createElement("div");
-    main.className = "list-main";
-    const title = document.createElement("div");
-    title.className = "list-title";
-    title.textContent = p.nickname + (p.admin ? " [Admin]" : "");
-    const sub = document.createElement("div");
-    sub.className = "list-sub";
-    sub.textContent = `ID: ${p.id} • ${HOUSE_PT[p.house] || p.house}`;
-    main.append(title, sub);
-
-    const status = document.createElement("div");
-    status.className = "player-status";
-    const hp = document.createElement("span");
-    hp.className = "hp-line";
-    hp.textContent = p.dead
-      ? "Abatido"
-      : p.vitals
-        ? `HP: ${Math.round(p.vitals.hp)}/${Math.round(p.vitals.max)}`
-        : "HP: —";
-    const area = document.createElement("span");
-    area.className = "area-line";
-    area.textContent = p.areaId || "Overland";
-    status.append(hp, area);
-
-    row.append(main, status);
-    row.addEventListener("click", () => {
-      uiState.selectedTargetId = p.id;
-      sendAction({ action: "getSnapshot", targetId: p.id });
-    });
-    frag.append(row);
-  }
-
-  el.playersList.replaceChildren(frag);
-  renderQuickSpawn();
-}
+// ---------------------------------------------------------------------------
+// Itens
+// ---------------------------------------------------------------------------
 
 function renderNativeCatalog() {
-  const frag = document.createDocumentFragment();
-  el.catalogMeta.textContent = `Exibindo ${uiState.catalogItems.length} resultado(s) de ${uiState.catalogTotal || uiState.snapshot?.nativeCatalogTotal || 0} itens que podem ser dados ao jogador.`;
+  const total = uiState.catalogTotal || uiState.snapshot?.nativeCatalogTotal || 0;
+  el.catalogMeta.textContent = `${uiState.catalogItems.length} resultado(s) de ${fmt(total)} itens que podem ir para a bolsa.`;
 
   if (uiState.catalogItems.length === 0) {
-    const empty = document.createElement("p");
-    empty.className = "muted";
-    empty.textContent = "Nenhum item encontrado para essa busca.";
-    el.nativeCatalogList.replaceChildren(empty);
+    showEmpty(el.nativeCatalogList, uiState.catalogLoaded ? "Nenhum item encontrado." : "Carregando itens...");
     return;
   }
 
+  const frag = document.createDocumentFragment();
   for (const item of uiState.catalogItems) {
-    const sub = `${item.kindLabel || item.kind} • ID: ${item.itemId} • max: ${item.maxStack}`;
-    const btn = makeBtn("Dar ao alvo", "btn-gold", () => {
-      const count = Math.max(1, Math.trunc(Number(el.nativeCountInput.value) || 1));
+    const give = makeBtn("Dar", "btn-good", () => {
       sendAction({
         action: "nativeItem",
         op: "give",
         targetId: currentTargetId(),
         itemId: item.itemId,
-        count,
+        count: Math.max(1, Math.trunc(Number(el.nativeCountInput.value) || 1)),
         identified: el.nativeIdentifiedCheck.checked,
         equipped: el.nativeEquippedCheck.checked,
       });
     });
-    frag.append(makeRow(item.displayName || item.itemId, sub, [btn]));
+    const sub = `${item.kindLabel || item.kind} · ${item.itemId}${item.maxStack ? ` · máx. ${item.maxStack}` : ""}`;
+    frag.append(makeRow(item.displayName || item.itemId, sub, [give], nativeItemMedal(item)));
   }
-
   el.nativeCatalogList.replaceChildren(frag);
 }
 
 function renderItemsTab() {
   const snap = uiState.snapshot;
   if (!snap) return;
-
-  // Catalogo RP
-  const rpFrag = document.createDocumentFragment();
-  for (const item of snap.rpCatalog || []) {
-    const btn = makeBtn("Dar RP", "btn-gold", () => {
-      const qty = Math.max(1, Math.trunc(Number(el.rpCountInput.value) || 1));
-      sendAction({
-        action: "rpItem",
-        op: "give",
-        targetId: currentTargetId(),
-        itemId: item.id,
-        quantity: qty,
-      });
-    });
-    rpFrag.append(makeRow(`${item.name} (${item.id})`, `${item.category} • ${item.price} galeoes`, [btn]));
-  }
-  el.rpCatalogList.replaceChildren(rpFrag);
-
-  // Inventario RP do alvo
   const t = snap.target;
-  const targetRpFrag = document.createDocumentFragment();
-  if (!t || t.rpItems.length === 0) {
-    const p = document.createElement("p");
-    p.className = "muted";
-    p.textContent = "Nenhum item RP no perfil do alvo.";
-    el.targetRpItemsList.replaceChildren(p);
+
+  el.bagOwnerName.textContent = t ? t.nickname : "—";
+
+  // Catalogo da loja RP
+  const rpCatalog = snap.rpCatalog || [];
+  if (rpCatalog.length === 0) {
+    showEmpty(el.rpCatalogList, "O catálogo da loja está vazio.");
   } else {
+    const rpFrag = document.createDocumentFragment();
+    for (const item of rpCatalog) {
+      const give = makeBtn("Dar", "btn-good", () => {
+        sendAction({
+          action: "rpItem",
+          op: "give",
+          targetId: currentTargetId(),
+          itemId: item.id,
+          quantity: Math.max(1, Math.trunc(Number(el.rpCountInput.value) || 1)),
+        });
+      });
+      rpFrag.append(makeRow(item.name, `${item.category} · ${fmt(item.price)} galeões`, [give], rpItemMedal(item)));
+    }
+    el.rpCatalogList.replaceChildren(rpFrag);
+  }
+
+  // Bolsa RP do jogador
+  const rpIcons = new Map(rpCatalog.map((/** @type {any} */ i) => [i.id, i]));
+  if (!t || t.rpItems.length === 0) {
+    showEmpty(el.targetRpItemsList, "Nenhum item RP na bolsa.");
+  } else {
+    const frag = document.createDocumentFragment();
     for (const item of t.rpItems) {
-      targetRpFrag.append(
-        makeRow(`${item.name} x${item.quantity}`, `ID: ${item.id}`, [
-          makeBtn("-1", "btn-ghost", () => {
-            sendAction({ action: "rpItem", op: "remove", targetId: t.id, itemId: item.id, quantity: 1 });
-          }),
-          makeBtn("Remover Tudo", "btn-danger", () => {
-            sendAction({ action: "rpItem", op: "remove", targetId: t.id, itemId: item.id, quantity: item.quantity });
-          }),
-        ])
+      const info = rpIcons.get(item.id) || { id: item.id, name: item.name };
+      frag.append(
+        makeRow(
+          `${item.name} ×${item.quantity}`,
+          item.id,
+          [
+            makeBtn("−1", "", () => sendAction({ action: "rpItem", op: "remove", targetId: t.id, itemId: item.id, quantity: 1 })),
+            makeBtn("Tirar tudo", "btn-bad", () =>
+              sendAction({ action: "rpItem", op: "remove", targetId: t.id, itemId: item.id, quantity: item.quantity })
+            ),
+          ],
+          rpItemMedal(info)
+        )
       );
     }
-    el.targetRpItemsList.replaceChildren(targetRpFrag);
+    el.targetRpItemsList.replaceChildren(frag);
   }
 
-  // Inventario Nativo do alvo
-  const targetNatFrag = document.createDocumentFragment();
+  // Bolsa de itens do jogo
   if (!t || t.nativeItems.length === 0) {
-    const p = document.createElement("p");
-    p.className = "muted";
-    p.textContent = "Nenhum item nativo registrado nesta sessao do alvo.";
-    el.targetNativeItemsList.replaceChildren(p);
+    showEmpty(el.targetNativeItemsList, "Nenhum item do jogo registrado nesta sessão.");
   } else {
+    const frag = document.createDocumentFragment();
     for (const row of t.nativeItems) {
       const btns = [];
       if (row.kind === "gear" && !row.equipped) {
         btns.push(
-          makeBtn("Equipar", "btn-green", () => {
-            sendAction({
-              action: "nativeItem",
-              op: "equip",
-              targetId: t.id,
-              itemId: row.itemId,
-              variation: row.variation,
-            });
-          })
+          makeBtn("Equipar", "btn-good", () =>
+            sendAction({ action: "nativeItem", op: "equip", targetId: t.id, itemId: row.itemId, variation: row.variation })
+          )
         );
       }
+      const removePayload = { action: "nativeItem", op: "remove", targetId: t.id, itemId: row.itemId, variation: row.variation, unique: row.unique };
       btns.push(
-        makeBtn("-1", "btn-ghost", () => {
-          sendAction({
-            action: "nativeItem",
-            op: "remove",
-            targetId: t.id,
-            itemId: row.itemId,
-            count: 1,
-            variation: row.variation,
-            unique: row.unique,
-          });
-        }),
-        makeBtn("Remover", "btn-danger", () => {
-          sendAction({
-            action: "nativeItem",
-            op: "remove",
-            targetId: t.id,
-            itemId: row.itemId,
-            count: row.count,
-            variation: row.variation,
-            unique: row.unique,
-          });
-        })
+        makeBtn("−1", "", () => sendAction({ ...removePayload, count: 1 })),
+        makeBtn("Tirar", "btn-bad", () => sendAction({ ...removePayload, count: row.count }))
       );
-
-      const flags = [row.kindLabel || row.kind, row.holder, row.equipped ? "EQUIPADO" : ""]
-        .filter(Boolean)
-        .join(" • ");
-      targetNatFrag.append(makeRow(`${row.displayName || row.itemId} x${row.count}`, `${flags} • ID: ${row.itemId}`, btns));
+      const sub = [row.kindLabel || row.kind, row.equipped ? "equipado" : "", row.itemId].filter(Boolean).join(" · ");
+      frag.append(makeRow(`${row.displayName || row.itemId} ×${row.count}`, sub, btns, nativeItemMedal(row)));
     }
-    el.targetNativeItemsList.replaceChildren(targetNatFrag);
+    el.targetNativeItemsList.replaceChildren(frag);
   }
 }
 
-function updateBeastColors() {
-  const snap = uiState.snapshot;
-  if (!snap) return;
-  const species = el.beastSpeciesSelect.value;
-  const info = (snap.beastCatalog || []).find((b) => b.id === species);
-  const frag = document.createDocumentFragment();
-
-  const randomOpt = document.createElement("option");
-  randomOpt.value = "";
-  randomOpt.textContent = "Aleatoria (padrao)";
-  frag.append(randomOpt);
-
-  for (const c of info?.colors || []) {
-    const opt = document.createElement("option");
-    opt.value = c.id;
-    opt.textContent = c.effect ? `${c.id} (Especial)` : c.id;
-    frag.append(opt);
-  }
-  el.beastColorSelect.replaceChildren(frag);
+function requestCatalog() {
+  sendAction({ action: "catalogSearch", query: el.catalogQuery.value, kind: el.catalogKind.value });
 }
 
-function renderCreaturesTab() {
-  const snap = uiState.snapshot;
-  if (!snap) return;
-
-  if (el.beastSpeciesSelect.options.length === 0) {
-    const bFrag = document.createDocumentFragment();
-    for (const b of snap.beastCatalog || []) {
-      const opt = document.createElement("option");
-      opt.value = b.id;
-      opt.textContent = b.mountable ? `${b.id} (Montavel)` : b.id;
-      bFrag.append(opt);
-    }
-    el.beastSpeciesSelect.replaceChildren(bFrag);
-    updateBeastColors();
-  }
-
-  if (el.npcPresetSelect.options.length === 0) {
-    const nFrag = document.createDocumentFragment();
-    for (const n of snap.npcPresets || []) {
-      const opt = document.createElement("option");
-      opt.value = n.id;
-      opt.textContent = `[${n.category}] ${n.label} (${n.id})`;
-      nFrag.append(opt);
-    }
-    el.npcPresetSelect.replaceChildren(nFrag);
-  }
-
-  const beasts = snap.activeBeasts || [];
-  el.beastCount.textContent = String(beasts.length);
-  const bListFrag = document.createDocumentFragment();
-  for (const b of beasts) {
-    bListFrag.append(
-      makeRow(`${b.name} (#${b.id})`, `${b.species} • ${b.color} • ${b.life} • esc ${b.scale}x`, [
-        makeBtn("TP", "btn-ghost", () => sendAction({ action: "manageEntity", kind: "beast", entityId: b.id, op: "tp" })),
-        makeBtn("Reviver", "btn-green", () => sendAction({ action: "manageEntity", kind: "beast", entityId: b.id, op: "revive" })),
-        makeBtn("Matar", "btn-ghost", () => sendAction({ action: "manageEntity", kind: "beast", entityId: b.id, op: "kill" })),
-        makeBtn("Remover", "btn-danger", () => sendAction({ action: "manageEntity", kind: "beast", entityId: b.id, op: "destroy" })),
-      ])
-    );
-  }
-  el.activeBeastsList.replaceChildren(bListFrag);
-
-  const npcs = snap.activeNpcs || [];
-  el.npcCount.textContent = String(npcs.length);
-  const nListFrag = document.createDocumentFragment();
-  for (const n of npcs) {
-    nListFrag.append(
-      makeRow(`${n.enemyId} (#${n.id})`, `${n.disposition} • HP ${Math.round(n.health)}/${Math.round(n.maxHealth)} • esc ${n.scale}x`, [
-        makeBtn("TP", "btn-ghost", () => sendAction({ action: "manageEntity", kind: "npc", entityId: n.id, op: "tp" })),
-        makeBtn("Matar", "btn-ghost", () => sendAction({ action: "manageEntity", kind: "npc", entityId: n.id, op: "kill" })),
-        makeBtn("Remover", "btn-danger", () => sendAction({ action: "manageEntity", kind: "npc", entityId: n.id, op: "destroy" })),
-      ])
-    );
-  }
-  el.activeNpcsList.replaceChildren(nListFrag);
-}
-
-function renderWandsTab() {
-  const t = uiState.snapshot?.target;
-  if (!t) return;
-
-  const wand = t.wand || { equipped: false, style: "", styles: [] };
-  el.currentWandBadge.textContent = `Atual: ${wand.style || "Padrao"} (${wand.equipped ? "Sacada" : "Guardada"})`;
-
-  const filter = el.wandSearchInput.value.trim().toLowerCase();
-  const styles = (wand.styles || []).filter((s) => !filter || s.toLowerCase().includes(filter));
-  const frag = document.createDocumentFragment();
-
-  if (styles.length === 0) {
-    const p = document.createElement("p");
-    p.className = "muted";
-    p.textContent = "Nenhum estilo de varinha disponivel ainda (aguarde o personagem carregar).";
-    el.wandStylesList.replaceChildren(p);
-    return;
-  }
-
-  for (const style of styles) {
-    const isCurrent = style === wand.style;
-    const row = makeRow(style, isCurrent ? "Em uso agora" : "DT_CustomWandStyle", [
-      makeBtn(isCurrent ? "Aplicado" : "Aplicar", isCurrent ? "btn-green" : "btn-gold", () => {
-        sendAction({ action: "wand", op: "setStyle", targetId: t.id, style });
-      }),
-    ]);
-    if (isCurrent) row.classList.add("is-selected");
-    frag.append(row);
-  }
-  el.wandStylesList.replaceChildren(frag);
-}
+// ---------------------------------------------------------------------------
+// Magias e varinha
+// ---------------------------------------------------------------------------
 
 function renderSpellsTab() {
   const snap = uiState.snapshot;
@@ -674,453 +651,473 @@ function renderSpellsTab() {
   const savedLocks = new Set(t.spells?.savedLockIds || []);
   el.bonusLoadoutsSelect.value = String(t.spells?.bonusLoadouts ?? 0);
 
-  // Conjuntos ao vivo
+  // Conjuntos lidos ao vivo do jogo do jogador.
   const live = t.spells?.live;
-  const loadoutsFrag = document.createDocumentFragment();
+  const boxes = document.createDocumentFragment();
   for (let i = 0; i < 4; i += 1) {
-    const box = document.createElement("div");
-    box.className = "loadout-box";
-    const info = live?.loadouts?.find((l) => l.index === i);
-    const title = document.createElement("strong");
-    title.textContent = `Conjunto ${i + 1} (tecla F${i + 1})${live?.currentLoadout === i ? " — Ativo" : ""}`;
-    const body = document.createElement("div");
-    body.className = "muted";
-    body.textContent = info
-      ? info.slots.map((s, idx) => `[${idx + 1}] ${s || "vazio"}`).join(" | ")
-      : "Sem leitura ainda";
-    box.append(title, body);
-    loadoutsFrag.append(box);
+    const info = live?.loadouts?.find((/** @type {any} */ l) => l.index === i);
+    const box = make("div", "loadout-box");
+    if (live?.currentLoadout === i) box.classList.add("is-active");
+    box.append(make("strong", "", `Conjunto ${i + 1} · F${i + 1}${live?.currentLoadout === i ? " · em uso" : ""}`));
+    const slots = make("div", "loadout-slots");
+    for (let s = 0; s < 4; s += 1) {
+      const name = info?.slots?.[s];
+      const cell = make("span", name ? "" : "is-empty");
+      cell.append(make("b", "", String(s + 1)), document.createTextNode(info ? name || "vazia" : "—"));
+      slots.append(cell);
+    }
+    box.append(slots);
+    boxes.append(box);
   }
-  el.liveLoadoutsBox.replaceChildren(loadoutsFrag);
+  el.liveLoadoutsBox.replaceChildren(boxes);
 
-  // Catalogo de magias
+  // Onde cada feitico esta agora.
+  /** @type {Map<string, string[]>} */
+  const spellPlaces = new Map();
+  for (const info of live?.loadouts || []) {
+    info.slots.forEach((/** @type {string} */ name, /** @type {number} */ idx) => {
+      if (!name) return;
+      const key = String(name).toLowerCase();
+      const list = spellPlaces.get(key) || [];
+      list.push(`tecla ${idx + 1} do conj. ${info.index + 1}`);
+      spellPlaces.set(key, list);
+    });
+  }
+
   const filter = el.spellFilterInput.value.trim().toLowerCase();
   const spells = (snap.spellPresets || []).filter(
-    (s) =>
+    (/** @type {any} */ s) =>
       !filter ||
       s.label.toLowerCase().includes(filter) ||
       s.name.toLowerCase().includes(filter) ||
       s.category.toLowerCase().includes(filter)
   );
 
-  // Onde cada magia esta agora (vindo do estado ao vivo do cliente).
-  /** @type {Map<string, string[]>} */
-  const spellPlaces = new Map();
-  for (const info of live?.loadouts || []) {
-    info.slots.forEach((name, idx) => {
-      if (!name) return;
-      const key = String(name).toLowerCase();
-      const list = spellPlaces.get(key) || [];
-      list.push(`tecla ${idx + 1} (conj. ${info.index + 1})`);
-      spellPlaces.set(key, list);
-    });
+  if (spells.length === 0) {
+    showEmpty(el.spellCatalogList, "Nenhum feitiço encontrado.");
+    return;
   }
 
   const frag = document.createDocumentFragment();
   for (const spell of spells) {
     const unlocked = savedLocks.has(spell.lockId);
     const places = spellPlaces.get(spell.name.toLowerCase());
-    const sub = `${spell.category} • ${spell.lockId}${unlocked ? " • Liberado" : ""}${
-      places ? ` • JA NA ${places.join(" e ")}` : ""
-    }${spell.category === "Imperdoaveis" ? " • SO FUNCIONA COM ALVO TRAVADO (Caps Lock)" : ""}`;
+    const bits = [spell.category];
+    if (places) bits.push(`na ${places.join(" e ")}`);
+    if (spell.category === "Imperdoaveis") bits.push("só funciona com alvo travado (Caps Lock)");
 
-    const row = makeRow(`${spell.label} (${spell.name})`, sub, []);
+    const row = makeRow(spell.label === spell.name ? spell.label : `${spell.label} (${spell.name})`, bits.join(" · "));
+    row.title = `LockID: ${spell.lockId}`;
     const actions = /** @type {HTMLElement} */ (row.querySelector(".list-actions"));
 
-    /** Mostra o interruptor de liberacao e o botao de escolher tecla. */
-    const showDefaultButtons = () => {
-      const toggle = document.createElement("button");
+    const showDefault = () => {
+      const toggle = /** @type {HTMLButtonElement} */ (make("button", `pill-toggle${unlocked ? " is-on" : ""}`, unlocked ? "Liberado" : "Bloqueado"));
       toggle.type = "button";
-      toggle.className = `pill-toggle${unlocked ? " is-on" : ""}`;
-      toggle.title = unlocked ? "Bloquear magia" : "Liberar magia";
-      toggle.setAttribute("aria-pressed", String(unlocked));
-      const toggleLabel = document.createElement("span");
-      toggleLabel.textContent = unlocked ? "Liberada" : "Bloqueada";
-      toggle.append(toggleLabel);
+      toggle.title = unlocked ? "Clique para bloquear" : "Clique para liberar";
       toggle.addEventListener("click", (e) => {
         e.stopPropagation();
-        sendAction({
-          action: "spell",
-          op: unlocked ? "lock" : "unlock",
-          targetId: t.id,
-          lockId: spell.lockId,
-        });
+        sendAction({ action: "spell", op: unlocked ? "lock" : "unlock", targetId: t.id, lockId: spell.lockId });
       });
-
-      const add = document.createElement("button");
-      add.type = "button";
-      add.className = "btn-square";
-      add.textContent = "+";
-      add.title = "Escolher tecla (1–4)";
-      add.addEventListener("click", (e) => {
-        e.stopPropagation();
-        showKeyPicker();
-      });
-
-      actions.replaceChildren(toggle, add);
+      actions.replaceChildren(toggle, makeBtn("Pôr na tecla", "", showKeyPicker));
     };
 
-    /** Pede para o admin escolher a tecla (1-4) onde a magia vai ficar. */
-    function showKeyPicker() {
+    const showKeyPicker = () => {
       uiState.pendingSpellKey = spell.name;
-      setToast(`Escolha a tecla de ${spell.label}: aperte 1, 2, 3 ou 4 (ou clique num botao).`);
-      const pick = document.createDocumentFragment();
-      SPELL_KEY_LABELS.forEach((label, slot) => {
-        pick.append(makeBtn(label, "btn-gold", () => assignSpellToSlot(spell.name, slot)));
-      });
-      pick.append(
-        makeBtn("Cancelar", "btn-ghost", () => {
+      setToast(`Escolha a tecla de ${spell.label}: aperte 1, 2, 3 ou 4 ou clique em um botão.`);
+      const btns = SPELL_KEY_LABELS.map((label, slot) => makeBtn(label, "btn-good", () => assignSpellToSlot(spell.name, slot)));
+      btns.push(
+        makeBtn("Cancelar", "", () => {
           uiState.pendingSpellKey = null;
-          showDefaultButtons();
+          showDefault();
         })
       );
-      actions.replaceChildren(pick);
-    }
+      actions.replaceChildren(...btns);
+    };
 
-    showDefaultButtons();
+    showDefault();
     frag.append(row);
   }
   el.spellCatalogList.replaceChildren(frag);
 }
 
 /**
- * Libera a magia, coloca no conjunto escolhido e ativa esse conjunto.
+ * Libera o feitico, coloca na tecla do conjunto escolhido e ativa o conjunto.
  * @param {string} spellName
  * @param {number} slot 0-3 (teclas 1-4)
  */
 function assignSpellToSlot(spellName, slot) {
   uiState.pendingSpellKey = null;
   const loadoutIndex = Number(el.spellLoadoutSelect.value);
-  sendAction({
-    action: "spell",
-    op: "setSlot",
-    targetId: currentTargetId(),
-    loadoutIndex,
-    slot,
-    spellName,
-  });
-  setToast(
-    `${spellName} colocada na tecla ${slot + 1} do Conjunto ${loadoutIndex + 1}. ` +
-      `Feche o painel (F5) e aperte ${slot + 1} no jogo para usar.`,
-    "ok"
-  );
+  sendAction({ action: "spell", op: "setSlot", targetId: currentTargetId(), loadoutIndex, slot, spellName });
+  setToast(`${spellName} foi para a tecla ${slot + 1} do conjunto ${loadoutIndex + 1}. Feche o painel e aperte ${slot + 1} no jogo.`, "ok");
   renderSpellsTab();
 }
 
-function renderTeleportAndWorldTab() {
+function renderWandsTab() {
+  const t = uiState.snapshot?.target;
+  if (!t) return;
+
+  const wand = t.wand || { equipped: false, style: "", styles: [] };
+  el.currentWandBadge.textContent = `${wand.style || "Padrão"} · ${wand.equipped ? "na mão" : "guardada"}`;
+
+  const filter = el.wandSearchInput.value.trim().toLowerCase();
+  const styles = (wand.styles || []).filter((/** @type {string} */ s) => !filter || s.toLowerCase().includes(filter));
+
+  if (styles.length === 0) {
+    showEmpty(el.wandStylesList, "Nenhum estilo disponível ainda. Espere o personagem carregar.");
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  for (const style of styles) {
+    const isCurrent = style === wand.style;
+    const row = makeRow(style, isCurrent ? "Em uso agora" : "Estilo de varinha", [
+      makeBtn(isCurrent ? "Em uso" : "Usar", isCurrent ? "btn-good" : "", () => sendAction({ action: "wand", op: "setStyle", targetId: t.id, style })),
+    ]);
+    if (isCurrent) row.classList.add("is-selected");
+    frag.append(row);
+  }
+  el.wandStylesList.replaceChildren(frag);
+}
+
+// ---------------------------------------------------------------------------
+// Teleporte e mundo
+// ---------------------------------------------------------------------------
+
+function renderTeleportTab() {
   const snap = uiState.snapshot;
   if (!snap) return;
 
-  if (el.worldWeatherSelect.options.length === 0) {
-    const wFrag = document.createDocumentFragment();
-    for (const w of snap.world?.weatherOptions || []) {
-      const opt = document.createElement("option");
-      opt.value = w;
-      opt.textContent = w;
-      wFrag.append(opt);
-    }
-    el.worldWeatherSelect.replaceChildren(wFrag);
-  }
-  if (snap.world?.weather) {
-    el.worldWeatherSelect.value = snap.world.weather;
+  const warps = snap.warps || [];
+  if (warps.length === 0) {
+    showEmpty(el.warpsList, "Nenhum local salvo. Vá até um lugar e clique em Salvar aqui.");
+    return;
   }
 
-  // Warps
-  const warpFrag = document.createDocumentFragment();
-  for (const w of snap.warps || []) {
+  const frag = document.createDocumentFragment();
+  for (const w of warps) {
     const btns = [
-      makeBtn("Ir", "btn-gold", () => {
-        sendAction({ action: "teleport", op: "warp", targetId: snap.adminId, warpId: w.id });
-      }),
-      makeBtn("Enviar Alvo", "btn-ghost", () => {
-        sendAction({ action: "teleport", op: "warp", targetId: currentTargetId(), warpId: w.id });
-      }),
+      makeBtn("Ir", "btn-good", () => sendAction({ action: "teleport", op: "warp", targetId: snap.adminId, warpId: w.id })),
+      makeBtn("Enviar jogador", "", () => sendAction({ action: "teleport", op: "warp", targetId: currentTargetId(), warpId: w.id })),
     ];
     if (w.id !== "hogwarts_spawn") {
-      btns.push(
-        makeBtn("Excluir", "btn-danger", () => {
-          sendAction({ action: "teleport", op: "deleteWarp", warpId: w.id });
-        })
-      );
+      btns.push(makeBtn("Excluir", "btn-bad", () => sendAction({ action: "teleport", op: "deleteWarp", warpId: w.id }), "Confirmar"));
     }
-    warpFrag.append(makeRow(w.name, `(${w.x}, ${w.y}, ${w.z}) • ${w.areaId}`, btns));
+    frag.append(makeRow(w.name, `${fmt(w.x)}, ${fmt(w.y)}, ${fmt(w.z)} · ${areaName(w.areaId)}`, btns));
   }
-  el.warpsList.replaceChildren(warpFrag);
-
-  // Pontos das casas
-  const hpFrag = document.createDocumentFragment();
-  const points = snap.world?.housePoints || {};
-  for (const house of ["Gryffindor", "Hufflepuff", "Ravenclaw", "Slytherin"]) {
-    const card = document.createElement("div");
-    card.className = "house-point-card";
-    const title = document.createElement("strong");
-    title.textContent = `${HOUSE_PT[house]}: ${points[house] ?? 0} pts`;
-    const row = document.createElement("div");
-    row.className = "chip-row";
-    for (const delta of [-50, -10, 10, 50]) {
-      row.append(
-        makeBtn(delta > 0 ? `+${delta}` : String(delta), delta > 0 ? "btn-green" : "btn-danger", () => {
-          sendAction({ action: "world", op: "housePoints", house, delta });
-        })
-      );
-    }
-    card.append(title, row);
-    hpFrag.append(card);
-  }
-  el.housePointsGrid.replaceChildren(hpFrag);
+  el.warpsList.replaceChildren(frag);
 }
+
+function renderWorldTab() {
+  const snap = uiState.snapshot;
+  if (!snap) return;
+
+  const weathers = snap.world?.weatherOptions || [];
+  if (el.worldWeatherSelect.options.length !== weathers.length) {
+    fillSelect(el.worldWeatherSelect, weathers.map((/** @type {string} */ w) => ({ value: w, label: w })));
+  }
+  if (snap.world?.weather) el.worldWeatherSelect.value = snap.world.weather;
+
+  const points = snap.world?.housePoints || {};
+  const frag = document.createDocumentFragment();
+  for (const house of HOUSES) {
+    const card = make("div", "house-card");
+    const img = document.createElement("img");
+    img.alt = "";
+    img.draggable = false;
+    img.src = asset(`hcrp-escmenu/ui/icons/houses/${HOUSE_CREST[house]}.png`);
+    img.onerror = () => img.remove();
+
+    const row = make("div", "chip-row");
+    for (const delta of [-50, -10, 10, 50]) {
+      const chip = /** @type {HTMLButtonElement} */ (make("button", delta > 0 ? "chip" : "chip chip-bad", delta > 0 ? `+${delta}` : `−${-delta}`));
+      chip.type = "button";
+      chip.addEventListener("click", () => sendAction({ action: "world", op: "housePoints", house, delta }));
+      row.append(chip);
+    }
+    card.append(img, make("span", "house-name", HOUSE_PT[house]), make("span", "house-points", `${fmt(points[house] ?? 0)} pts`), row);
+    frag.append(card);
+  }
+  el.housePointsGrid.replaceChildren(frag);
+}
+
+// ---------------------------------------------------------------------------
+// Criaturas
+// ---------------------------------------------------------------------------
+
+function updateBeastColors() {
+  const snap = uiState.snapshot;
+  if (!snap) return;
+  const info = (snap.beastCatalog || []).find((/** @type {any} */ b) => b.id === el.beastSpeciesSelect.value);
+  fillSelect(el.beastColorSelect, [
+    { value: "", label: "Aleatória" },
+    ...(info?.colors || []).map((/** @type {any} */ c) => ({ value: c.id, label: c.effect ? `${c.id} (especial)` : c.id })),
+  ]);
+}
+
+function renderCreaturesTab() {
+  const snap = uiState.snapshot;
+  if (!snap) return;
+
+  if (el.beastSpeciesSelect.options.length === 0) {
+    fillSelect(
+      el.beastSpeciesSelect,
+      (snap.beastCatalog || []).map((/** @type {any} */ b) => ({ value: b.id, label: b.mountable ? `${b.id} (montável)` : b.id }))
+    );
+    updateBeastColors();
+  }
+
+  if (el.npcPresetSelect.options.length === 0) {
+    fillSelect(
+      el.npcPresetSelect,
+      (snap.npcPresets || []).map((/** @type {any} */ n) => ({ value: n.id, label: `${n.label} · ${n.category}` }))
+    );
+  }
+
+  const beasts = snap.activeBeasts || [];
+  el.beastCount.textContent = String(beasts.length);
+  if (beasts.length === 0) {
+    showEmpty(el.activeBeastsList, "Nenhuma fera criada.");
+  } else {
+    const frag = document.createDocumentFragment();
+    for (const b of beasts) {
+      const manage = (/** @type {string} */ op) => () => sendAction({ action: "manageEntity", kind: "beast", entityId: b.id, op });
+      frag.append(
+        makeRow(`${b.name} (#${b.id})`, `${b.species} · ${b.color} · ${b.life} · tamanho ${b.scale}x`, [
+          makeBtn("Ir até", "", manage("tp")),
+          makeBtn("Reviver", "btn-good", manage("revive")),
+          makeBtn("Abater", "", manage("kill")),
+          makeBtn("Remover", "btn-bad", manage("destroy")),
+        ])
+      );
+    }
+    el.activeBeastsList.replaceChildren(frag);
+  }
+
+  const npcs = snap.activeNpcs || [];
+  el.npcCount.textContent = String(npcs.length);
+  if (npcs.length === 0) {
+    showEmpty(el.activeNpcsList, "Nenhum NPC criado.");
+  } else {
+    const frag = document.createDocumentFragment();
+    for (const n of npcs) {
+      const manage = (/** @type {string} */ op) => () => sendAction({ action: "manageEntity", kind: "npc", entityId: n.id, op });
+      const mood = n.disposition === "friendly" ? "amigável" : "hostil";
+      frag.append(
+        makeRow(`${n.enemyId} (#${n.id})`, `${mood} · vida ${fmt(n.health)}/${fmt(n.maxHealth)} · tamanho ${n.scale}x`, [
+          makeBtn("Ir até", "", manage("tp")),
+          makeBtn("Abater", "", manage("kill")),
+          makeBtn("Remover", "btn-bad", manage("destroy")),
+        ])
+      );
+    }
+    el.activeNpcsList.replaceChildren(frag);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Render geral e navegacao
+// ---------------------------------------------------------------------------
 
 function renderAll() {
-  renderTargetHeader();
-  renderPlayersTab();
+  if (!uiState.snapshot) return;
+  renderTargetSelect();
+  renderPlayersList();
+  renderPlayerDetail();
   renderItemsTab();
-  renderCreaturesTab();
-  renderWandsTab();
   renderSpellsTab();
-  renderTeleportAndWorldTab();
+  renderWandsTab();
+  renderTeleportTab();
+  renderWorldTab();
+  renderCreaturesTab();
 }
 
-// ---------------------------------------------------------------------------
-// Navegacao e Eventos da UI
-// ---------------------------------------------------------------------------
-
-/**
- * Ativa uma aba do painel.
- * @param {string} tab
- */
+/** @param {string} tab */
 function setActiveTab(tab) {
+  if (!PAGES[tab]) tab = "players";
   uiState.activeTab = tab;
 
-  for (const b of Array.from(document.querySelectorAll(".nav-btn"))) {
+  for (const b of Array.from(document.querySelectorAll(".nav-item"))) {
     b.classList.toggle("is-active", b.getAttribute("data-tab") === tab);
   }
-  for (const pane of Array.from(document.querySelectorAll(".tab-pane"))) {
-    pane.classList.toggle("is-active", pane.getAttribute("data-pane") === tab);
+  for (const page of Array.from(document.querySelectorAll(".page"))) {
+    page.classList.toggle("is-active", page.getAttribute("data-page") === tab);
   }
-  if (tab === "items" && uiState.catalogItems.length === 0) {
-    uiState.catalogRequest = "detail";
-    sendAction({ action: "catalogSearch", query: "", kind: "all" });
-  }
+
+  el.pageTitle.textContent = PAGES[tab].title;
+  el.pageSub.textContent = PAGES[tab].sub;
+  // A pagina de jogadores ja tem a lista; nas outras o seletor fica no topo.
+  el.targetChip.hidden = tab === "players" || tab === "world" || tab === "creatures";
+
+  if (tab === "items" && !uiState.catalogLoaded) requestCatalog();
 }
 
-for (const btn of Array.from(document.querySelectorAll(".nav-btn"))) {
-  btn.addEventListener("click", () => {
-    setActiveTab(btn.getAttribute("data-tab") || "players");
-  });
+for (const btn of Array.from(document.querySelectorAll(".nav-item"))) {
+  btn.addEventListener("click", () => setActiveTab(btn.getAttribute("data-tab") || "players"));
 }
 
-el.addSpellBtn.addEventListener("click", () => {
-  setActiveTab("spells");
-  el.customSpellInput.focus();
+// Imagens com data-asset (logo e icones do menu) apontam para outros resources.
+for (const img of Array.from(document.querySelectorAll("img[data-asset]"))) {
+  const image = /** @type {HTMLImageElement} */ (img);
+  image.onerror = () => {
+    image.style.visibility = "hidden";
+  };
+  image.src = asset(image.dataset.asset || "");
+}
+
+// Botoes de acao perigosa declarados no HTML (data-confirm) sao ligados abaixo
+// com bindConfirm, junto da acao de cada um.
+
+// ---------------------------------------------------------------------------
+// Eventos: topo
+// ---------------------------------------------------------------------------
+
+el.targetSelect.addEventListener("change", () => selectTarget(Number(el.targetSelect.value)));
+
+$("selectSelfBtn").addEventListener("click", () => {
+  if (uiState.snapshot) selectTarget(uiState.snapshot.adminId);
 });
 
-el.quickTpSelect.addEventListener("change", () => {
-  const value = el.quickTpSelect.value;
-  el.quickTpSelect.value = "";
-  if (!value) return;
-
-  const [kind, id] = value.split(":");
-  if (kind === "p") {
-    sendAction({ action: "teleport", op: "toPlayer", targetId: Number(id) });
-  } else if (kind === "w") {
-    sendAction({
-      action: "teleport",
-      op: "warp",
-      targetId: uiState.snapshot?.adminId,
-      warpId: id,
-    });
-  }
+$("refreshBtn").addEventListener("click", () => {
+  sendAction({ action: "getSnapshot", targetId: currentTargetId() });
+  setToast("Atualizando...");
 });
 
-el.quickSpawnBtn.addEventListener("click", () => {
-  const targetId = currentTargetId();
-  if (!targetId) {
-    setToast("Selecione um jogador alvo antes de spawnar.", "err");
+$("closeBtn").addEventListener("click", () => emitToClient("hcrp-admin:close", null));
+
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    e.preventDefault();
+    emitToClient("hcrp-admin:close", null);
     return;
   }
-
-  let sent = 0;
-  for (const item of quickState.items) {
-    const count = quickState.qty.get(item.itemId) ?? 0;
-    if (count <= 0) continue;
-    sendAction({
-      action: "nativeItem",
-      op: "give",
-      targetId,
-      itemId: item.itemId,
-      count,
-      identified: true,
-      equipped: false,
-    });
-    sent += 1;
+  // Com a escolha de tecla aberta, apertar 1-4 ja coloca o feitico.
+  const pending = uiState.pendingSpellKey;
+  const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement;
+  if (pending && !typing && /^[1-4]$/.test(e.key)) {
+    e.preventDefault();
+    assignSpellToSlot(pending, Number(e.key) - 1);
   }
-
-  if (sent === 0) {
-    setToast("Ajuste a quantidade de pelo menos um item.", "err");
-    return;
-  }
-  setToast(`Spawnando ${sent} tipo(s) de item no alvo.`, "ok");
 });
 
-for (const sub of Array.from(document.querySelectorAll(".subtab"))) {
-  sub.addEventListener("click", () => {
-    const src = sub.getAttribute("data-item-source") || "native";
+// ---------------------------------------------------------------------------
+// Eventos: jogadores
+// ---------------------------------------------------------------------------
+
+el.playerSearch.addEventListener("input", renderPlayersList);
+
+/** @param {string} op @param {Record<string, unknown>} [extra] */
+const playerMod = (op, extra = {}) => sendAction({ action: "playerMod", op, targetId: currentTargetId(), ...extra });
+
+const tpToTarget = () => sendAction({ action: "teleport", op: "toPlayer", targetId: currentTargetId() });
+const bringTarget = () => sendAction({ action: "teleport", op: "bringPlayer", targetId: currentTargetId() });
+$("tpToTargetBtn").addEventListener("click", tpToTarget);
+$("bringTargetBtn").addEventListener("click", bringTarget);
+$("tpToTargetBtn2").addEventListener("click", tpToTarget);
+$("bringTargetBtn2").addEventListener("click", bringTarget);
+
+$("sendWarpBtn").addEventListener("click", () => {
+  const warpId = el.sendWarpSelect.value;
+  if (!warpId) {
+    setToast("Salve um local na seção Teleporte primeiro.", "err");
+    return;
+  }
+  sendAction({ action: "teleport", op: "warp", targetId: currentTargetId(), warpId });
+});
+
+$("healBtn").addEventListener("click", () => playerMod("heal"));
+bindConfirm($("killBtn"), () => playerMod("kill"));
+el.invulnOnBtn.addEventListener("click", () => playerMod("invuln", { value: true }));
+el.invulnOffBtn.addEventListener("click", () => playerMod("invuln", { value: false }));
+
+/** @param {string} op @param {number} amount */
+const money = (op, amount) => sendAction({ action: "money", op, targetId: currentTargetId(), amount });
+$("moneyGiveBtn").addEventListener("click", () => money("give", Number(el.moneyAmount.value)));
+$("moneyRemoveBtn").addEventListener("click", () => money("remove", Number(el.moneyAmount.value)));
+$("moneySetBtn").addEventListener("click", () => money("set", Number(el.moneyAmount.value)));
+bindConfirm($("moneyZeroBtn"), () => money("set", 0));
+for (const chip of Array.from(document.querySelectorAll(".money-quick"))) {
+  chip.addEventListener("click", () => money(chip.getAttribute("data-op") || "give", Number(chip.getAttribute("data-val"))));
+}
+
+$("setBroomTierBtn").addEventListener("click", () => playerMod("broomTier", { value: Number(el.broomTierSelect.value) }));
+$("setBroomSpeedBtn").addEventListener("click", () => playerMod("broomSpeed", { value: Number(el.broomSpeedInput.value) }));
+el.gearZeroBtn.addEventListener("click", () => playerMod("gearMult", { value: 0 }));
+el.gearFullBtn.addEventListener("click", () => playerMod("gearMult", { value: 1 }));
+el.traitsOnBtn.addEventListener("click", () => playerMod("gearTraits", { value: true }));
+el.traitsOffBtn.addEventListener("click", () => playerMod("gearTraits", { value: false }));
+bindConfirm(el.resetHouseBtn, () => playerMod("resetHouse"));
+
+// ---------------------------------------------------------------------------
+// Eventos: itens
+// ---------------------------------------------------------------------------
+
+for (const tab of Array.from(document.querySelectorAll(".tab-mini"))) {
+  tab.addEventListener("click", () => {
+    const src = tab.getAttribute("data-item-source") || "native";
     uiState.itemSource = src;
-    for (const s of Array.from(document.querySelectorAll(".subtab"))) {
-      s.classList.toggle("is-active", s === sub);
-    }
+    for (const t of Array.from(document.querySelectorAll(".tab-mini"))) t.classList.toggle("is-active", t === tab);
     el.nativeCatalogPane.hidden = src !== "native";
     el.rpCatalogPane.hidden = src !== "rp";
   });
 }
 
-el.playerSearch.addEventListener("input", renderPlayersTab);
-
-el.targetSelect.addEventListener("change", () => {
-  const id = Number(el.targetSelect.value);
-  uiState.selectedTargetId = id;
-  sendAction({ action: "getSnapshot", targetId: id });
+$("catalogSearchBtn").addEventListener("click", requestCatalog);
+el.catalogKind.addEventListener("change", requestCatalog);
+el.catalogQuery.addEventListener("keydown", (/** @type {KeyboardEvent} */ e) => {
+  if (e.key === "Enter") requestCatalog();
 });
 
-el.selectSelfBtn.addEventListener("click", () => {
-  if (!uiState.snapshot) return;
-  uiState.selectedTargetId = uiState.snapshot.adminId;
-  sendAction({ action: "getSnapshot", targetId: uiState.snapshot.adminId });
-});
-
-el.refreshBtn.addEventListener("click", () => {
-  sendAction({ action: "getSnapshot", targetId: currentTargetId() });
-});
-
-el.closeBtn.addEventListener("click", () => callEvent("hcrp-admin:close", null));
-
-window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") {
-    e.preventDefault();
-    callEvent("hcrp-admin:close", null);
-  }
-});
-
-// Dinheiro
-document.getElementById("moneyGiveBtn")?.addEventListener("click", () => {
-  sendAction({ action: "money", op: "give", targetId: currentTargetId(), amount: Number(el.moneyAmount.value) });
-});
-document.getElementById("moneyRemoveBtn")?.addEventListener("click", () => {
-  sendAction({ action: "money", op: "remove", targetId: currentTargetId(), amount: Number(el.moneyAmount.value) });
-});
-document.getElementById("moneySetBtn")?.addEventListener("click", () => {
-  sendAction({ action: "money", op: "set", targetId: currentTargetId(), amount: Number(el.moneyAmount.value) });
-});
-for (const chip of Array.from(document.querySelectorAll(".money-quick"))) {
-  chip.addEventListener("click", () => {
-    sendAction({
-      action: "money",
-      op: chip.getAttribute("data-op"),
-      targetId: currentTargetId(),
-      amount: Number(chip.getAttribute("data-val")),
-    });
-  });
-}
-
-// Modificadores de jogador
-document.getElementById("healBtn")?.addEventListener("click", () => sendAction({ action: "playerMod", op: "heal", targetId: currentTargetId() }));
-document.getElementById("killBtn")?.addEventListener("click", () => sendAction({ action: "playerMod", op: "kill", targetId: currentTargetId() }));
-document.getElementById("invulnOnBtn")?.addEventListener("click", () => sendAction({ action: "playerMod", op: "invuln", targetId: currentTargetId(), value: true }));
-document.getElementById("invulnOffBtn")?.addEventListener("click", () => sendAction({ action: "playerMod", op: "invuln", targetId: currentTargetId(), value: false }));
-// Resetar casa: dois cliques (o segundo confirma em ate 4 s). O jogador volta a ficar
-// sem casa e precisa refazer a cerimonia do Chapeu Seletor.
-/** @type {any} */
-let resetHouseTimer = null;
-el.resetHouseBtn?.addEventListener("click", () => {
-  const button = /** @type {HTMLButtonElement} */ (el.resetHouseBtn);
-  if (resetHouseTimer === null) {
-    button.textContent = "Confirmar reset";
-    resetHouseTimer = setTimeout(() => {
-      resetHouseTimer = null;
-      button.textContent = "Resetar casa";
-    }, 4000);
+$("giveManualNativeBtn").addEventListener("click", () => {
+  const itemId = el.manualNativeId.value.trim();
+  if (!itemId) {
+    setToast("Digite o ID do item.", "err");
     return;
   }
-  clearTimeout(resetHouseTimer);
-  resetHouseTimer = null;
-  button.textContent = "Resetar casa";
-  sendAction({ action: "playerMod", op: "resetHouse", targetId: currentTargetId() });
-});
-document.getElementById("setBroomTierBtn")?.addEventListener("click", () => sendAction({ action: "playerMod", op: "broomTier", targetId: currentTargetId(), value: Number(el.broomTierSelect.value) }));
-document.getElementById("setBroomSpeedBtn")?.addEventListener("click", () => sendAction({ action: "playerMod", op: "broomSpeed", targetId: currentTargetId(), value: Number(el.broomSpeedInput.value) }));
-document.getElementById("gearZeroBtn")?.addEventListener("click", () => sendAction({ action: "playerMod", op: "gearMult", targetId: currentTargetId(), value: 0 }));
-document.getElementById("gearFullBtn")?.addEventListener("click", () => sendAction({ action: "playerMod", op: "gearMult", targetId: currentTargetId(), value: 1 }));
-document.getElementById("traitsOffBtn")?.addEventListener("click", () => sendAction({ action: "playerMod", op: "gearTraits", targetId: currentTargetId(), value: false }));
-document.getElementById("traitsOnBtn")?.addEventListener("click", () => sendAction({ action: "playerMod", op: "gearTraits", targetId: currentTargetId(), value: true }));
-
-// Itens
-function triggerCatalogSearch() {
-  uiState.catalogRequest = "detail";
-  sendAction({ action: "catalogSearch", query: el.catalogQuery.value, kind: el.catalogKind.value });
-}
-document.getElementById("catalogSearchBtn")?.addEventListener("click", triggerCatalogSearch);
-el.catalogKind.addEventListener("change", triggerCatalogSearch);
-el.catalogQuery.addEventListener("keydown", (e) => {
-  if (e.key === "Enter") triggerCatalogSearch();
-});
-
-document.getElementById("giveManualNativeBtn")?.addEventListener("click", () => {
   sendAction({
     action: "nativeItem",
     op: "give",
     targetId: currentTargetId(),
-    itemId: el.manualNativeId.value,
+    itemId,
     count: Math.max(1, Math.trunc(Number(el.nativeCountInput.value) || 1)),
     identified: el.nativeIdentifiedCheck.checked,
     equipped: el.nativeEquippedCheck.checked,
   });
 });
 
-document.getElementById("clearRpItemsBtn")?.addEventListener("click", () => {
-  sendAction({ action: "rpItem", op: "clearAll", targetId: currentTargetId() });
-});
-document.getElementById("clearNativeItemsBtn")?.addEventListener("click", () => {
-  sendAction({ action: "nativeItem", op: "clear", targetId: currentTargetId() });
-});
+bindConfirm($("clearRpItemsBtn"), () => sendAction({ action: "rpItem", op: "clearAll", targetId: currentTargetId() }));
+bindConfirm($("clearNativeItemsBtn"), () => sendAction({ action: "nativeItem", op: "clear", targetId: currentTargetId() }));
 
-// Criaturas & NPCs
-el.beastSpeciesSelect.addEventListener("change", updateBeastColors);
-document.getElementById("spawnBeastBtn")?.addEventListener("click", () => {
-  sendAction({
-    action: "spawnCreature",
-    kind: "beast",
-    species: el.beastSpeciesSelect.value,
-    color: el.beastColorSelect.value,
-    name: el.beastNameInput.value,
-    scale: Number(el.beastScaleInput.value) || 1,
-    capturable: el.beastCapturableCheck.checked,
-  });
-});
-document.getElementById("spawnNpcBtn")?.addEventListener("click", () => {
-  const enemyId = el.npcCustomIdInput.value.trim() || el.npcPresetSelect.value;
-  sendAction({
-    action: "spawnCreature",
-    kind: "npc",
-    enemyId,
-    disposition: el.npcDispositionSelect.value,
-    scale: Number(el.npcScaleInput.value) || 1,
-    maxHealth: Number(el.npcHealthInput.value) || 0,
-    followAdmin: el.npcFollowCheck.checked,
-  });
-});
-document.getElementById("clearBeastsBtn")?.addEventListener("click", () => sendAction({ action: "manageEntity", kind: "beast", op: "clearAll" }));
-document.getElementById("clearNpcsBtn")?.addEventListener("click", () => sendAction({ action: "manageEntity", kind: "npc", op: "clearAll" }));
+// ---------------------------------------------------------------------------
+// Eventos: magias e varinha
+// ---------------------------------------------------------------------------
 
-// Varinhas
+el.spellFilterInput.addEventListener("input", renderSpellsTab);
+
+/** @param {string} op @param {Record<string, unknown>} [extra] */
+const spellAction = (op, extra = {}) => sendAction({ action: "spell", op, targetId: currentTargetId(), ...extra });
+
+$("unlockAllSpellsBtn").addEventListener("click", () => spellAction("unlockAll"));
+bindConfirm($("lockAllSpellsBtn"), () => spellAction("lockAll"));
+$("applyBonusLoadoutsBtn").addEventListener("click", () => spellAction("setBonusLoadouts", { bonusLoadouts: Number(el.bonusLoadoutsSelect.value) }));
+$("activateLoadoutBtn").addEventListener("click", () => spellAction("activateLoadout", { loadoutIndex: Number(el.spellLoadoutSelect.value) }));
+$("clearSlotBtn").addEventListener("click", () =>
+  spellAction("setSlot", {
+    loadoutIndex: Number(el.spellLoadoutSelect.value),
+    slot: Number(el.spellSlotSelect.value),
+    spellName: null,
+  })
+);
+$("unlockCustomSpellBtn").addEventListener("click", () => spellAction("unlock", { lockId: el.customSpellInput.value.trim() }));
+$("lockCustomSpellBtn").addEventListener("click", () => spellAction("lock", { lockId: el.customSpellInput.value.trim() }));
+
 el.wandSearchInput.addEventListener("input", renderWandsTab);
-document.getElementById("wandEquipBtn")?.addEventListener("click", () => sendAction({ action: "wand", op: "equip", targetId: currentTargetId() }));
-document.getElementById("wandUnequipBtn")?.addEventListener("click", () => sendAction({ action: "wand", op: "unequip", targetId: currentTargetId() }));
-document.getElementById("applyWandColorBtn")?.addEventListener("click", () => {
-  sendAction({ action: "wand", op: "setGlow", targetId: currentTargetId(), color: hexToRgb01(el.wandColorPicker.value) });
-});
-document.getElementById("clearWandColorBtn")?.addEventListener("click", () => {
-  sendAction({ action: "wand", op: "clearGlow", targetId: currentTargetId() });
-});
+$("wandEquipBtn").addEventListener("click", () => sendAction({ action: "wand", op: "equip", targetId: currentTargetId() }));
+$("wandUnequipBtn").addEventListener("click", () => sendAction({ action: "wand", op: "unequip", targetId: currentTargetId() }));
+$("applyWandColorBtn").addEventListener("click", () =>
+  sendAction({ action: "wand", op: "setGlow", targetId: currentTargetId(), color: hexToRgb01(el.wandColorPicker.value) })
+);
+$("clearWandColorBtn").addEventListener("click", () => sendAction({ action: "wand", op: "clearGlow", targetId: currentTargetId() }));
 for (const preset of Array.from(document.querySelectorAll(".glow-preset"))) {
   preset.addEventListener("click", () => {
     const hex = preset.getAttribute("data-hex") || "#ffffff";
@@ -1129,87 +1126,100 @@ for (const preset of Array.from(document.querySelectorAll(".glow-preset"))) {
   });
 }
 
-// Magias
-el.spellFilterInput.addEventListener("input", renderSpellsTab);
+// ---------------------------------------------------------------------------
+// Eventos: teleporte e mundo
+// ---------------------------------------------------------------------------
 
-// Com a escolha de tecla aberta, apertar 1-4 no teclado ja coloca a magia.
-window.addEventListener("keydown", (e) => {
-  const pending = uiState.pendingSpellKey;
-  if (!pending) return;
-  if (!/^[1-4]$/.test(e.key)) return;
-  e.preventDefault();
-  assignSpellToSlot(pending, Number(e.key) - 1);
-});
-document.getElementById("unlockAllSpellsBtn")?.addEventListener("click", () => sendAction({ action: "spell", op: "unlockAll", targetId: currentTargetId() }));
-document.getElementById("lockAllSpellsBtn")?.addEventListener("click", () => sendAction({ action: "spell", op: "lockAll", targetId: currentTargetId() }));
-document.getElementById("applyBonusLoadoutsBtn")?.addEventListener("click", () => {
-  sendAction({ action: "spell", op: "setBonusLoadouts", targetId: currentTargetId(), bonusLoadouts: Number(el.bonusLoadoutsSelect.value) });
-});
-document.getElementById("activateLoadoutBtn")?.addEventListener("click", () => {
-  sendAction({
-    action: "spell",
-    op: "activateLoadout",
-    targetId: currentTargetId(),
-    loadoutIndex: Number(el.spellLoadoutSelect.value),
-  });
-});
-document.getElementById("clearSlotBtn")?.addEventListener("click", () => {
-  sendAction({
-    action: "spell",
-    op: "setSlot",
-    targetId: currentTargetId(),
-    loadoutIndex: Number(el.spellLoadoutSelect.value),
-    slot: Number(el.spellSlotSelect.value),
-    spellName: null,
-  });
-});
-document.getElementById("unlockCustomSpellBtn")?.addEventListener("click", () => {
-  sendAction({ action: "spell", op: "unlock", targetId: currentTargetId(), lockId: el.customSpellInput.value });
-});
-document.getElementById("lockCustomSpellBtn")?.addEventListener("click", () => {
-  sendAction({ action: "spell", op: "lock", targetId: currentTargetId(), lockId: el.customSpellInput.value });
-});
-
-// Teleporte & Mundo
-document.getElementById("tpToTargetBtn")?.addEventListener("click", () => sendAction({ action: "teleport", op: "toPlayer", targetId: currentTargetId() }));
-document.getElementById("bringTargetBtn")?.addEventListener("click", () => sendAction({ action: "teleport", op: "bringPlayer", targetId: currentTargetId() }));
-document.getElementById("copyMyCoordsBtn")?.addEventListener("click", () => {
-  const pos = uiState.snapshot?.adminPosition;
-  if (pos) {
-    el.tpX.value = String(Math.round(pos.x));
-    el.tpY.value = String(Math.round(pos.y));
-    el.tpZ.value = String(Math.round(pos.z));
-    el.tpYaw.value = String(Math.round(uiState.snapshot?.adminYaw || 0));
+/** @param {{x:number,y:number,z:number}|null|undefined} pos @param {number} yaw */
+function fillCoords(pos, yaw) {
+  if (!pos) {
+    setToast("Posição ainda não disponível.", "err");
+    return;
   }
-});
-document.getElementById("tpCoordsBtn")?.addEventListener("click", () => {
+  el.tpX.value = String(Math.round(pos.x));
+  el.tpY.value = String(Math.round(pos.y));
+  el.tpZ.value = String(Math.round(pos.z));
+  el.tpYaw.value = String(Math.round(yaw || 0));
+}
+
+$("copyMyCoordsBtn").addEventListener("click", () => fillCoords(uiState.snapshot?.adminPosition, uiState.snapshot?.adminYaw));
+$("copyTargetCoordsBtn").addEventListener("click", () => fillCoords(uiState.snapshot?.target?.position, uiState.snapshot?.target?.yaw));
+
+/** @param {number|null} targetId */
+function tpCoords(targetId) {
+  if (el.tpX.value === "" || el.tpY.value === "" || el.tpZ.value === "") {
+    setToast("Preencha X, Y e Z.", "err");
+    return;
+  }
   sendAction({
     action: "teleport",
     op: "coords",
-    targetId: currentTargetId(),
+    targetId,
     x: Number(el.tpX.value),
     y: Number(el.tpY.value),
     z: Number(el.tpZ.value),
     yaw: Number(el.tpYaw.value),
   });
-});
-document.getElementById("saveWarpBtn")?.addEventListener("click", () => {
-  sendAction({ action: "teleport", op: "saveWarp", name: el.newWarpName.value });
+}
+$("tpCoordsBtn").addEventListener("click", () => tpCoords(currentTargetId()));
+$("tpCoordsSelfBtn").addEventListener("click", () => tpCoords(uiState.snapshot?.adminId ?? null));
+
+$("saveWarpBtn").addEventListener("click", () => {
+  const name = el.newWarpName.value.trim();
+  if (!name) {
+    setToast("Dê um nome ao local.", "err");
+    return;
+  }
+  sendAction({ action: "teleport", op: "saveWarp", name });
   el.newWarpName.value = "";
 });
-document.getElementById("setTimeBtn")?.addEventListener("click", () => {
-  sendAction({ action: "world", op: "time", hour: Number(el.worldHour.value), minute: Number(el.worldMinute.value) });
-});
-document.getElementById("setWeatherBtn")?.addEventListener("click", () => {
-  sendAction({ action: "world", op: "weather", weather: el.worldWeatherSelect.value });
-});
-document.getElementById("sendAnnounceBtn")?.addEventListener("click", () => {
-  sendAction({ action: "world", op: "announce", text: el.announceText.value });
+
+$("setTimeBtn").addEventListener("click", () =>
+  sendAction({ action: "world", op: "time", hour: Number(el.worldHour.value), minute: Number(el.worldMinute.value) })
+);
+$("setWeatherBtn").addEventListener("click", () => sendAction({ action: "world", op: "weather", weather: el.worldWeatherSelect.value }));
+$("sendAnnounceBtn").addEventListener("click", () => {
+  const text = el.announceText.value.trim();
+  if (!text) {
+    setToast("Escreva o anúncio primeiro.", "err");
+    return;
+  }
+  sendAction({ action: "world", op: "announce", text });
   el.announceText.value = "";
 });
 
 // ---------------------------------------------------------------------------
-// Eventos vindos do client.js
+// Eventos: criaturas
+// ---------------------------------------------------------------------------
+
+el.beastSpeciesSelect.addEventListener("change", updateBeastColors);
+$("spawnBeastBtn").addEventListener("click", () =>
+  sendAction({
+    action: "spawnCreature",
+    kind: "beast",
+    species: el.beastSpeciesSelect.value,
+    color: el.beastColorSelect.value,
+    name: el.beastNameInput.value,
+    scale: Number(el.beastScaleInput.value) || 1,
+    capturable: el.beastCapturableCheck.checked,
+  })
+);
+$("spawnNpcBtn").addEventListener("click", () =>
+  sendAction({
+    action: "spawnCreature",
+    kind: "npc",
+    enemyId: el.npcCustomIdInput.value.trim() || el.npcPresetSelect.value,
+    disposition: el.npcDispositionSelect.value,
+    scale: Number(el.npcScaleInput.value) || 1,
+    maxHealth: Number(el.npcHealthInput.value) || 0,
+    followAdmin: el.npcFollowCheck.checked,
+  })
+);
+bindConfirm($("clearBeastsBtn"), () => sendAction({ action: "manageEntity", kind: "beast", op: "clearAll" }));
+bindConfirm($("clearNpcsBtn"), () => sendAction({ action: "manageEntity", kind: "npc", op: "clearAll" }));
+
+// ---------------------------------------------------------------------------
+// Eventos vindos do client/main.js
 // ---------------------------------------------------------------------------
 
 window.addEventListener("hcrp-admin:snapshot", (event) => {
@@ -1222,19 +1232,9 @@ window.addEventListener("hcrp-admin:snapshot", (event) => {
 window.addEventListener("hcrp-admin:catalogResults", (event) => {
   const payload = /** @type {CustomEvent} */ (event).detail;
   if (!payload || typeof payload !== "object") return;
-  const items = Array.isArray(payload.items) ? payload.items : [];
-
-  if (uiState.catalogRequest === "quick") {
-    quickState.items = items.slice(0, 6);
-    quickState.qty.clear();
-    quickState.loaded = true;
-    renderQuickSpawn();
-    uiState.catalogRequest = null;
-    return;
-  }
-
-  uiState.catalogItems = items;
+  uiState.catalogItems = Array.isArray(payload.items) ? payload.items : [];
   uiState.catalogTotal = Number(payload.totalCatalog) || uiState.catalogItems.length;
+  uiState.catalogLoaded = true;
   renderNativeCatalog();
 });
 
@@ -1244,8 +1244,5 @@ window.addEventListener("hcrp-admin:actionResult", (event) => {
   setToast(String(payload.message || ""), payload.ok ? "ok" : "err");
 });
 
-callEvent("hcrp-admin:ready", null);
-
-// Grade rapida do dashboard: primeiros itens do catalogo nativo.
-uiState.catalogRequest = "quick";
-sendAction({ action: "catalogSearch", query: "", kind: "all" });
+setActiveTab("players");
+emitToClient("hcrp-admin:ready", null);

@@ -9,7 +9,6 @@
 const NAV_ITEMS = [
   { id: "mural", label: "Mural do Aluno", icon: "home" },
   { id: "inventario", label: "Inventario", icon: "bag" },
-  { id: "magias", label: "Magias", icon: "wand" },
   { id: "academia", label: "Academia", icon: "cap" },
   { id: "taca", label: "Taca das Casas", icon: "trophy" },
   { id: "config", label: "Configuracoes", icon: "gear" },
@@ -18,7 +17,6 @@ const NAV_ITEMS = [
 
 const SHORTCUT_ITEMS = [
   { id: "inventario", label: "Inventario", icon: "bag" },
-  { id: "magias", label: "Magias", icon: "wand" },
   { id: "academia", label: "Academia", icon: "cap" },
   { id: "taca", label: "Taca das Casas", icon: "trophy" },
   { id: "config", label: "Configuracoes", icon: "gear" },
@@ -51,7 +49,7 @@ const INV_CATEGORIES = [
     id: "camiseta",
     label: "Vestuario",
     icon: "shirt",
-    match: (item) => /vestuario|vestuário|roupa|uniforme/i.test(item.category),
+    match: (item) => item.effect === "gear" || /vestuario|vestuário|roupa|uniforme/i.test(item.category),
   },
   {
     id: "vassoura",
@@ -155,6 +153,12 @@ const state = {
     search: "",
     selectedId: "",
     pendingDiscard: "",
+    /** Quantidade escolhida para dropar/descartar/enviar o item selecionado. */
+    quantity: 1,
+    /** Item com o painel "Enviar" aberto. */
+    sendOpen: "",
+    /** Jogador escolhido no painel "Enviar". @type {number|null} */
+    sendTarget: null,
   },
 };
 
@@ -424,10 +428,8 @@ function activate(page) {
     openAcademy();
     return;
   }
-  if (page === "magias") {
-    openSpellbook();
-    return;
-  }
+  // Magias: agora no editor do proprio jogo (tecla T); a janela antiga nao abre mais.
+  if (page === "magias") return;
   if (isAcademyOpen()) closeAcademy(false);
   if (isSpellbookOpen()) closeSpellbook(false);
 
@@ -585,6 +587,11 @@ function itemRarity(item) {
 /** @param {any} item */
 function itemIcon(item) {
   const itemId = String(item.id || "");
+  // Roupa da loja: icone do proprio jogo (manequim), na cor da casa quando existe.
+  if (typeof item.gearIcon === "string" && /^[a-z0-9_]+$/.test(item.gearIcon)) {
+    const base = item.gearIcon.replace(/_(gryffindor|hufflepuff|ravenclaw|slytherin)$/, "");
+    return `<img class="item-art is-gear" src="icons/gear/${item.gearIcon}.webp" alt="" draggable="false" onerror="this.onerror=null;this.src='icons/gear/${base}.webp'">`;
+  }
   // Item do jogo: icone nativo extraido do FModel, gravado como
   // icons/native/<id em minusculas, so letras e numeros>.png (Spider_Fang -> spiderfang).
   // Se o arquivo nao existir, cai na arte por tipo.
@@ -772,6 +779,7 @@ function renderInventoryGrid() {
       )}" style="--rarity:${rarity.color}" title="${esc(item.name)}">
         <span class="rarity"></span>
         ${itemIcon(item)}
+        ${item.effect === "gear" && item.worn ? '<span class="worn-tag">Vestida</span>' : ""}
         <span class="qty">${formatNumber(toNumber(item.quantity))}</span>
       </button>`;
   });
@@ -794,6 +802,11 @@ function renderInventoryGrid() {
   host.querySelectorAll(".inv-slot[data-item]").forEach((button) => {
     button.addEventListener("click", () => {
       const id = /** @type {HTMLElement} */ (button).dataset.item || "";
+      if (state.inventory.selectedId !== id) {
+        state.inventory.quantity = 1;
+        state.inventory.sendOpen = "";
+        state.inventory.sendTarget = null;
+      }
       state.inventory.selectedId = id;
       state.inventory.pendingDiscard = "";
       renderInventoryGrid();
@@ -821,6 +834,51 @@ function renderInventoryDetail() {
   const isConsumable = Boolean(item.consumable || item.usable);
   const pending = state.inventory.pendingDiscard === item.id;
   const boundSlot = shortcuts.indexOf(item.id);
+  const owned = Math.max(1, Math.trunc(toNumber(item.quantity)) || 1);
+  const qty = Math.min(owned, Math.max(1, Math.trunc(toNumber(state.inventory.quantity)) || 1));
+  state.inventory.quantity = qty;
+  const sendOpen = state.inventory.sendOpen === item.id;
+  const nearby = nearbyPlayers();
+  if (state.inventory.sendTarget !== null && !nearby.some((other) => other.id === state.inventory.sendTarget)) {
+    state.inventory.sendTarget = null;
+  }
+  const qtyLabel = qty > 1 ? ` ${formatNumber(qty)}x` : "";
+
+  const qtyHtml =
+    owned > 1
+      ? `<div class="inv-qty">
+          <span class="inv-bind-label">Quantidade</span>
+          <div class="inv-qty-ctrl">
+            <button type="button" data-inv-action="qty-dec" aria-label="Diminuir">&minus;</button>
+            <input id="invQty" type="number" min="1" max="${owned}" value="${qty}" inputmode="numeric" aria-label="Quantidade" />
+            <button type="button" data-inv-action="qty-inc" aria-label="Aumentar">+</button>
+            <button type="button" class="inv-qty-all" data-inv-action="qty-max">Tudo</button>
+          </div>
+        </div>`
+      : "";
+
+  const sendHtml = sendOpen
+    ? `<div class="inv-send">
+        <p class="inv-bind-label">Entregar para quem está perto</p>
+        ${
+          nearby.length === 0
+            ? '<p class="inv-send-empty">Ninguém por perto. Chegue a até 5 metros de outro bruxo.</p>'
+            : `<div class="inv-send-list">${nearby
+                .map(
+                  (other) =>
+                    `<button type="button" class="inv-send-player ${
+                      state.inventory.sendTarget === other.id ? "is-selected" : ""
+                    }" data-inv-action="send-pick" data-target="${other.id}">
+                      <b>${esc(other.name)}</b><small>ID ${formatNumber(other.id)} · ${formatNumber(other.distance)} m</small>
+                    </button>`
+                )
+                .join("")}</div>
+               <button class="btn-gold" type="button" data-inv-action="send-confirm" ${
+                 state.inventory.sendTarget === null ? "disabled" : ""
+               }>Entregar${qtyLabel}</button>`
+        }
+      </div>`
+    : "";
 
   host.style.setProperty("--rarity", rarity.color);
   host.innerHTML = `
@@ -838,16 +896,21 @@ function renderInventoryDetail() {
     <div class="inv-actions">
       ${
         isConsumable
-          ? '<button class="btn-gold" type="button" data-inv-action="use">Usar item</button>'
+          ? `<button class="btn-gold" type="button" data-inv-action="use">${
+              item.effect === "gear" ? (item.worn ? "Tirar" : "Vestir") : "Usar item"
+            }</button>`
           : '<p class="inv-detail-note">Item de roleplay. Nao possui uso direto.</p>'
       }
-      ${
-        item.native
-          ? ""
-          : `<button class="btn-ghost ${pending ? "is-danger" : ""}" type="button" data-inv-action="discard">${
-              pending ? "Confirmar descarte" : "Descartar 1"
-            }</button>`
-      }
+      ${qtyHtml}
+      <div class="inv-move">
+        <button class="btn-ghost" type="button" data-inv-action="drop" title="Deixa no chão por 10 minutos; qualquer um pode pegar">Dropar</button>
+        <button class="btn-ghost ${sendOpen ? "is-active" : ""}" type="button" data-inv-action="send-toggle" title="Entregar a um jogador perto">Enviar</button>
+        <button class="btn-ghost ${pending ? "is-danger" : ""}" type="button" data-inv-action="discard" title="Destrói o item">${
+          pending ? "Confirmar" : "Descartar"
+        }</button>
+      </div>
+      ${pending ? `<p class="inv-detail-note is-danger">Clique de novo para destruir${qtyLabel || " 1x"} ${esc(item.name)}.</p>` : ""}
+      ${sendHtml}
       ${
         isConsumable
           ? `<p class="inv-bind-label">Vincular atalho r\u00e1pido</p>
@@ -869,9 +932,35 @@ function renderInventoryDetail() {
       const elButton = /** @type {HTMLElement} */ (button);
       const action = elButton.dataset.invAction || "";
       const slot = Math.trunc(Number(elButton.dataset.slot || 0));
+      if (action === "send-pick") {
+        state.inventory.sendTarget = Math.trunc(Number(elButton.dataset.target));
+        renderInventoryDetail();
+        return;
+      }
       handleInventoryAction(action, item, slot);
     });
   });
+
+  const qtyInput = /** @type {HTMLInputElement|null} */ (host.querySelector("#invQty"));
+  if (qtyInput) {
+    qtyInput.addEventListener("input", () => {
+      const value = Math.trunc(Number(qtyInput.value));
+      if (Number.isFinite(value) && value >= 1) state.inventory.quantity = Math.min(owned, value);
+    });
+    qtyInput.addEventListener("change", () => renderInventoryDetail());
+  }
+}
+
+/** Jogadores perto (vindo do servidor) que podem receber um item. */
+function nearbyPlayers() {
+  const snap = state.snapshot || {};
+  return (Array.isArray(snap.nearby) ? snap.nearby : [])
+    .filter((/** @type {any} */ other) => other && Number.isFinite(Number(other.id)))
+    .map((/** @type {any} */ other) => ({
+      id: Math.trunc(Number(other.id)),
+      name: String(other.name || "Bruxo"),
+      distance: Math.max(0, Math.trunc(Number(other.distance) || 0)),
+    }));
 }
 
 function renderInventoryFoot() {
@@ -942,6 +1031,38 @@ function handleInventoryAction(action, item, slot) {
     return;
   }
 
+  const owned = Math.max(1, Math.trunc(toNumber(item.quantity)) || 1);
+  const quantity = Math.min(owned, Math.max(1, Math.trunc(toNumber(state.inventory.quantity)) || 1));
+
+  if (action === "qty-dec" || action === "qty-inc" || action === "qty-max") {
+    state.inventory.quantity =
+      action === "qty-max" ? owned : Math.min(owned, Math.max(1, quantity + (action === "qty-inc" ? 1 : -1)));
+    renderInventoryDetail();
+    return;
+  }
+
+  if (action === "drop") {
+    state.inventory.pendingDiscard = "";
+    callEvent("hcrp-escmenu:inventory", JSON.stringify({ action: "drop", itemId: item.id, quantity }));
+    return;
+  }
+
+  if (action === "send-toggle") {
+    state.inventory.sendOpen = state.inventory.sendOpen === item.id ? "" : item.id;
+    state.inventory.pendingDiscard = "";
+    renderInventoryDetail();
+    // Atualiza quem esta perto.
+    if (state.inventory.sendOpen) callEvent("hcrp-escmenu:refresh", null);
+    return;
+  }
+
+  if (action === "send-confirm") {
+    const targetId = state.inventory.sendTarget;
+    if (targetId === null) return;
+    callEvent("hcrp-escmenu:inventory", JSON.stringify({ action: "send", itemId: item.id, quantity, targetId }));
+    return;
+  }
+
   if (action === "discard") {
     if (state.inventory.pendingDiscard !== item.id) {
       state.inventory.pendingDiscard = item.id;
@@ -956,7 +1077,7 @@ function handleInventoryAction(action, item, slot) {
 
     state.inventory.pendingDiscard = "";
     if (invDiscardTimer !== null) clearTimeout(invDiscardTimer);
-    callEvent("hcrp-escmenu:inventory", JSON.stringify({ action: "discard", itemId: item.id }));
+    callEvent("hcrp-escmenu:inventory", JSON.stringify({ action: "discard", itemId: item.id, quantity }));
     return;
   }
 

@@ -71,24 +71,24 @@ Dica: na ferramenta de IA, use estabilidade média/baixa (mais expressão) e ger
 
 | Arquivo | Fala |
 |---|---|
-| `pergunta-desconhecido` | Diga-me... quando você se depara com algo desconhecido e perigoso... como costuma agir? |
-| `pergunta-amigo-regra` | Um amigo seu quebrou uma regra da escola... e um professor pergunta se você sabe quem foi. O que você faz? |
-| `pergunta-bolsa` | Você encontra uma bolsa cheia de galeões no corredor... e ninguém está olhando. O que você faz? |
-| `pergunta-presente` | Se pudesse escolher apenas um destes presentes... qual deles levaria? |
-| `pergunta-aula-vazia` | O professor saiu da sala por um instante... e a aula parou. O que você faz? |
-| `pergunta-lembrado` | Daqui a vinte anos... como você gostaria de ser lembrado? |
-| `pergunta-secao-restrita` | Você precisa entrar na Seção Restrita da biblioteca... Hmm, proibido, não é? Como você faz? |
-| `pergunta-porta-trancada` | Um barulho estranho... vindo de uma porta trancada no terceiro andar. E agora? |
-| `pergunta-trabalho-grupo` | Seu grupo precisa terminar um trabalho difícil... e ninguém se entende. O que você faz? |
-| `pergunta-falha` | Você errou um feitiço... na frente da turma inteira! Como reage? |
-| `pergunta-valentao` | Um aluno mais velho está implicando com um calouro no pátio... O que você faz? |
-| `pergunta-magia-favorita` | Diga-me... que tipo de magia mais atrai você? |
-| `pergunta-pior-destino` | Agora pense bem... qual destes destinos seria o pior para você? |
-| `pergunta-trilhas` | Na floresta... a trilha se divide em quatro caminhos. Qual deles você segue? |
-| `pergunta-competicao` | Você pode vencer uma competição usando uma regra... de um jeito que ninguém pensou. O que você faz? |
-| `pergunta-valor-amigo` | E nos seus amigos... o que você mais valoriza? |
-| `pergunta-dom` | Um objeto mágico, muito antigo, oferece a você um único dom... Qual deles você aceita? |
-| `pergunta-monitor` | Você foi escolhido monitor! Qual é a primeira coisa que você faz? |
+| `pergunta-irrita` | O que mais te irrita numa pessoa? |
+| `pergunta-medo` | Qual é o seu maior medo? |
+| `pergunta-elogio` | Qual elogio mais te deixaria orgulhoso? |
+| `pergunta-decidir` | Na hora de decidir, você segue... |
+| `pergunta-grupo` | Num grupo, quem é você? |
+| `pergunta-derrota` | Como você lida com uma derrota? |
+| `pergunta-regras` | Para você, regras existem para... |
+| `pergunta-sucesso` | O que é sucesso para você? |
+| `pergunta-dia-livre` | Num dia livre, você prefere... |
+| `pergunta-defeito` | Qual é o seu maior defeito? |
+| `pergunta-risco` | Diante de um risco, você... |
+| `pergunta-briga` | Dois amigos brigaram. Você... |
+| `pergunta-admira` | Quem você mais admira? |
+| `pergunta-poder` | Se tivesse muito poder, você... |
+| `pergunta-palavra` | Uma palavra que te define. |
+| `pergunta-critica` | Quando te criticam, você... |
+| `pergunta-dupla` | Num trabalho em dupla, você... |
+| `pergunta-legado` | Como você quer ser lembrado? |
 
 ## 4. Desempate (só quando duas casas empatam)
 
@@ -96,9 +96,9 @@ Dica: na ferramenta de IA, use estabilidade média/baixa (mais expressão) e ger
 
 | Arquivo | Fala |
 |---|---|
-| `desempate-noite` | Hmmm... ainda estou dividido. Diga-me... quando a noite cai sobre Hogwarts, onde o seu coração quer estar? |
-| `desempate-pedido` | Você está me deixando em dúvida... Se pudesse pedir uma única coisa ao castelo... o que seria? |
-| `desempate-perder` | Interessante... muito interessante. Então responda com o coração... o que você mais teme perder? |
+| `desempate-essencia` | Hmmm... ainda estou dividido. Sem pensar: o que você é, no fundo? |
+| `desempate-escolha` | Você está me deixando em dúvida... Só pode ter uma. Qual? |
+| `desempate-perder` | Interessante... muito interessante. O que você mais teme perder? |
 
 ## 5. Pensando antes do veredito
 

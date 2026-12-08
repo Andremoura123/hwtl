@@ -34,13 +34,15 @@ const CATEGORIES = [
   "facialHair",
   "glasses",
 ];
+/** Salao de beleza (Emporio das Madeixas): so o que um cabeleireiro muda. */
+const SALON_CATEGORIES = ["hairStyle", "hairColour", "facialHair", "browShape", "browColour", "eyeColour", "glasses"];
 /** Depois de enviar o nome ao servidor, espera este tempo por um erro antes de gravar o visual. */
 const COMMIT_DELAY_MS = 500;
 
 /** @type {number|null} */
 let view = null;
 let viewReady = false;
-/** @type {{ mode: "create"|"select", panel?: any }|null} */
+/** @type {{ mode: "create"|"select"|"salon", panel?: any, salon?: any }|null} */
 let pendingOpen = null;
 /** @type {string|null} */
 let mode = null;
@@ -110,13 +112,18 @@ function restoreGameHud() {
   tryNative("liberar o menu de pausa", () => Game.setPauseMenuEnabled(true));
 }
 
+/** Categorias editaveis no modo atual. */
+function editableCategories() {
+  return mode === "salon" ? SALON_CATEGORIES : CATEGORIES;
+}
+
 /** Manda ao painel o schema (opcoes) e o estado atual do Creator. */
 function pushCreator(includeSchema) {
-  if (mode !== "create" || !sessionHeld) return;
+  if ((mode !== "create" && mode !== "salon") || !sessionHeld) return;
   const state = tryNative("ler o estado do Creator", () => Creator.getState());
   if (!state) return;
   /** @type {any} */
-  const payload = { state, categories: CATEGORIES };
+  const payload = { state, categories: editableCategories() };
   if (includeSchema || state.gender !== lastGender) {
     const schema = tryNative("ler o schema do Creator", () => Creator.getSchema());
     if (schema) payload.schema = { gender: schema.gender, categories: schema.categories };
@@ -174,15 +181,22 @@ function closeScreen() {
 
 function openScreen(data) {
   if (view !== null) closeScreen();
-  /** @type {"create"|"select"} */
-  const openMode = data.mode === "select" ? "select" : "create";
+  /** @type {"create"|"select"|"salon"} */
+  const openMode = data.mode === "select" ? "select" : data.mode === "salon" ? "salon" : "create";
   mode = openMode;
-  pendingOpen = { mode: openMode, panel: data.panel };
+  pendingOpen = { mode: openMode, panel: data.panel, salon: data.salon };
   submitted = false;
   lastGender = -1;
 
   hideGameHud();
   startPreview();
+  if (openMode === "salon" && !sessionHeld) {
+    // Outra tela ja edita o visual: nao abre o salao pela metade.
+    closeScreen();
+    Events.emitServer("hcrp-character:salon-cancel", {});
+    tryNative("avisar", () => Game.notify("O salao esta indisponivel agora. Tente de novo em instantes."));
+    return;
+  }
 
   try {
     view = Web.createView(UI_URL, { focus: true, zIndex: 100, visible: true });
@@ -201,8 +215,8 @@ function openScreen(data) {
 
   Web.on(view, "hcrp-character:patch", (raw) => {
     const data = parse(raw);
-    if (mode !== "create" || !sessionHeld || submitted || !data) return;
-    if (!CATEGORIES.includes(data.category) || typeof data.id !== "string") return;
+    if ((mode !== "create" && mode !== "salon") || !sessionHeld || submitted || !data) return;
+    if (!editableCategories().includes(data.category) || typeof data.id !== "string") return;
     tryNative("aplicar a opcao", () => Creator.applyPatch({ [data.category]: data.id }));
   });
 
@@ -243,6 +257,23 @@ function openScreen(data) {
     if (mode !== "select") return;
     Events.emitServer("hcrp-character:continue", {});
   });
+
+  // Salao: confirmar grava o visual novo; cancelar volta o de antes.
+  Web.on(view, "hcrp-character:salon-confirm", () => {
+    if (mode !== "salon" || !sessionHeld || submitted) return;
+    submitted = true;
+    const ok = tryNative("gravar o visual", () => Creator.commit());
+    if (ok) sessionHeld = false;
+    // O servidor guarda o visual quando chegar o playerAppearanceChanged.
+    Events.emitServer(ok ? "hcrp-character:salon-save" : "hcrp-character:salon-cancel", {});
+    closeScreen();
+  });
+
+  Web.on(view, "hcrp-character:salon-cancel", () => {
+    if (mode !== "salon") return;
+    Events.emitServer("hcrp-character:salon-cancel", {});
+    closeScreen();
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -278,6 +309,13 @@ function showRevealPopup() {
 Events.on("hcrp-character:open", (raw) => {
   const data = parse(raw);
   if (data) openScreen(data);
+});
+
+// Emporio das Madeixas: o vendedor (hcrp-economy) abre o salao direto no F.
+Events.on("hcrp-character:salon-open", (raw) => {
+  const data = parse(raw) || {};
+  if (view !== null) return;
+  openScreen({ mode: "salon", salon: { title: String(data.title || "Salão de Beleza"), subtitle: String(data.subtitle || "") } });
 });
 
 Events.on("hcrp-character:close", () => {

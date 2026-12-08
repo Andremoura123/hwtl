@@ -28,8 +28,10 @@ let portraitTimer = null;
 // O Guia de Campo nativo continua ligado so para o MAPA (tecla M). Todas as
 // outras abas ficam bloqueadas; Configuracoes so e liberada por um instante,
 // quando o jogador pede pelo botao da nossa pagina de configuracoes.
-// Inventario (I) e ESC sao do nosso menu. T (editor de magias) e Tab (roda de
-// ferramentas) ficam bloqueados.
+// Inventario (I) e ESC sao do nosso menu. Tab (roda de ferramentas) fica
+// bloqueado. O T (editor de magias do jogo) fica liberado: ele so mostra as
+// magias que o admin/professor liberou (Spells.setPolicy do hcrp-admin) e o
+// que o jogador monta nele e salvo pelo spellAssignment -> spellSync.
 
 /** Abas do Guia de Campo que o jogador nunca acessa. */
 const BLOCKED_PAGES = /** @type {const} */ ([
@@ -68,7 +70,7 @@ for (const page of BLOCKED_PAGES) {
   tryNative(`bloquear a aba ${page}`, () => Game.setMenuPageEnabled(page, false));
 }
 applyNativePages("map");
-tryNative("bloquear o editor de magias (T)", () => Game.setActionScreenEnabled(false));
+tryNative("liberar o editor de magias (T)", () => Game.setActionScreenEnabled(true));
 tryNative("bloquear a roda de ferramentas (Tab)", () => Game.setToolWheelEnabled(false));
 
 /**
@@ -352,6 +354,7 @@ let pendingPage = null;
  * @param {string} [page] Pagina para abrir direto; sem ela abre no mural.
  */
 function openMenu(page) {
+  if (deathLocked) return;
   if (view !== null) {
     requestSnapshot();
     ensurePortrait();
@@ -452,6 +455,8 @@ function openMenu(page) {
       action: payload.action,
       itemId: payload.itemId,
       slot: payload.slot,
+      quantity: payload.quantity,
+      targetId: payload.targetId,
       client: collectClientData(),
     });
   });
@@ -719,6 +724,13 @@ function toggleMenu() {
 
 Events.on("hcrp-escmenu:toggle", toggleMenu);
 
+// Tela de morte (hcrp-death): fecha o menu e recusa abrir ate levantar.
+let deathLocked = false;
+Events.on("hcrp-death:locked", (value) => {
+  deathLocked = Boolean(value);
+  if (deathLocked && view !== null) destroyView();
+});
+
 // ---------------------------------------------------------------------------
 // Teclas: ESC, I e M
 // ---------------------------------------------------------------------------
@@ -738,9 +750,10 @@ let escSwallowed = false;
 /**
  * "none": nenhuma tela nativa aberta (ESC abre o nosso menu).
  * "map": mapa nativo aberto pela tecla M.
+ * "actions": editor de magias nativo aberto pela tecla T.
  * "settingsArmed": botao de configuracoes clicado, esperando o ESC.
  * "settings": configuracoes nativas abertas.
- * @type {"none"|"map"|"settingsArmed"|"settings"}
+ * @type {"none"|"map"|"actions"|"settingsArmed"|"settings"}
  */
 let nativeState = "none";
 /** @type {any} */
@@ -833,8 +846,11 @@ function armNativeSettings() {
 }
 
 function onEscPressed() {
+  // Morto: ESC nao abre nada (nem o menu do jogo).
+  if (deathLocked) return;
   switch (nativeState) {
     case "map":
+    case "actions":
     case "settings":
       // Este ESC chega ao jogo e fecha a tela nativa.
       leaveNative();
@@ -850,6 +866,7 @@ function onEscPressed() {
 }
 
 function onMapKeyPressed() {
+  if (deathLocked) return;
   // Com o nosso menu aberto a UI tem o foco e esta tecla nem chega aqui.
   if (view !== null) return;
   if (nativeState === "none") {
@@ -862,7 +879,23 @@ function onMapKeyPressed() {
   }
 }
 
+// T: editor de magias do jogo. Enquanto ele esta aberto o ESC volta ao jogo
+// (que fecha o editor) em vez de abrir o nosso menu por cima.
+function onActionsKeyPressed() {
+  if (deathLocked) return;
+  if (view !== null) return;
+  if (nativeState === "none") {
+    nativeState = "actions";
+    setEscSwallowed(false);
+    watchNativeClose();
+  } else if (nativeState === "actions") {
+    // T de novo fecha o editor nativo.
+    leaveNative();
+  }
+}
+
 function onInventoryKeyPressed() {
+  if (deathLocked) return;
   // Com uma tela nativa aberta, I nao faz nada (a aba Inventario nativa esta bloqueada).
   if (nativeState !== "none") return;
   openMenu("inventario");
@@ -899,7 +932,7 @@ HOTKEY_NAMES.forEach((names, slot) => {
     if (bound) break;
     try {
       bound = Key.bind(name, "down", () => {
-        if (nativeState !== "none") return;
+        if (nativeState !== "none" || deathLocked) return;
         Events.emitServer("hcrp-escmenu:hotkey", { slot });
       });
     } catch (error) {
@@ -926,6 +959,8 @@ Events.on("hcrp-escmenu:toast", (raw) => {
 
 // O M NAO e engolido: o jogo precisa dele para abrir e fechar o mapa nativo.
 tryNative("vincular a tecla M", () => Key.bind("m", "down", onMapKeyPressed));
+// O T NAO e engolido: o jogo precisa dele para abrir o editor de magias.
+tryNative("vincular a tecla T", () => Key.bind("t", "down", onActionsKeyPressed));
 
 Events.on("resourceStop", (resourceName) => {
   if (resourceName !== RESOURCE_NAME) return;
@@ -953,6 +988,7 @@ Events.on("resourceStop", (resourceName) => {
     Key.unbind("esc");
     Key.unbind("i");
     Key.unbind("m");
+    Key.unbind("t");
     for (const names of HOTKEY_NAMES) for (const name of names) Key.unbind(name);
   });
 });

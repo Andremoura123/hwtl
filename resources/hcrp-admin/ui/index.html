@@ -3,564 +3,522 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Painel Admin — Hogwarts RP</title>
+    <title>ACCIO Admin</title>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
     <main class="backdrop">
-      <section class="panel" role="dialog" aria-label="Painel Administrativo Hogwarts RP">
-        <i class="corner corner-tl" aria-hidden="true"></i>
-        <i class="corner corner-tr" aria-hidden="true"></i>
-        <i class="corner corner-bl" aria-hidden="true"></i>
-        <i class="corner corner-br" aria-hidden="true"></i>
-        <span class="rune rune-top" aria-hidden="true">◆ ◇ ◆</span>
-        <span class="rune rune-bottom" aria-hidden="true">◆ ◇ ◆</span>
-        <span class="rune rune-left" aria-hidden="true">◇</span>
-        <span class="rune rune-right" aria-hidden="true">◇</span>
+      <section class="panel" role="dialog" aria-label="ACCIO Admin">
+        <!-- Moldura no padrao do menu ESC: linha dourada, linha interna, cantos e losangos -->
+        <i class="frame-inner" aria-hidden="true"></i>
+        <i class="frame-corner tl" aria-hidden="true"></i>
+        <i class="frame-corner tr" aria-hidden="true"></i>
+        <i class="frame-corner bl" aria-hidden="true"></i>
+        <i class="frame-corner br" aria-hidden="true"></i>
+        <i class="frame-gem top" aria-hidden="true"></i>
+        <i class="frame-gem bottom" aria-hidden="true"></i>
+        <i class="frame-gem left" aria-hidden="true"></i>
+        <i class="frame-gem right" aria-hidden="true"></i>
 
-        <header class="topbar">
-          <div class="crest-frame" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3">
-              <path d="M4 20V10l4-3 4 3 4-3 4 3v10" />
-              <path d="M4 20h16M8 20v-5h8v5M4 10l-1.6 3.2L5.4 12M20 10l1.6 3.2L18.6 12" />
-            </svg>
+        <!-- ===================== MENU LATERAL ===================== -->
+        <aside class="sidebar">
+          <div class="brand">
+            <img class="brand-logo" data-asset="hcrp-hud/ui/logo.gif" alt="Accio RP" draggable="false" />
+            <p class="brand-name">ACCIO <span>Admin</span></p>
+            <div class="brand-rule" aria-hidden="true"><i></i><b>◆</b><i></i></div>
           </div>
 
-          <h1 class="title">Painel Admin <span>–</span> Hogwarts RP</h1>
+          <nav class="nav" aria-label="Seções do painel">
+            <button class="nav-item is-active" data-tab="players" type="button">
+              <img class="nav-art" data-asset="hcrp-escmenu/ui/icons/native/rewardcostume.png" alt="" draggable="false" />
+              <span class="nav-label">Jogadores</span>
+            </button>
+            <button class="nav-item" data-tab="items" type="button">
+              <img class="nav-art" data-asset="hcrp-escmenu/ui/icons/native/woundcleaning.png" alt="" draggable="false" />
+              <span class="nav-label">Itens</span>
+            </button>
+            <button class="nav-item" data-tab="spells" type="button">
+              <img class="nav-art" data-asset="hcrp-escmenu/ui/icons/native/dmollivanderwand.png" alt="" draggable="false" />
+              <span class="nav-label">Magias</span>
+            </button>
+            <button class="nav-item" data-tab="teleport" type="button">
+              <img class="nav-art" data-asset="hcrp-escmenu/ui/icons/native/rowlandsmap.png" alt="" draggable="false" />
+              <span class="nav-label">Teleporte</span>
+            </button>
+            <button class="nav-item" data-tab="world" type="button">
+              <img class="nav-art" data-asset="hcrp-escmenu/ui/icons/native/questcom12waldegraveastrolabe.png" alt="" draggable="false" />
+              <span class="nav-label">Mundo</span>
+            </button>
+            <button class="nav-item" data-tab="creatures" type="button">
+              <img class="nav-art" data-asset="hcrp-escmenu/ui/icons/native/hippogriffmount.png" alt="" draggable="false" />
+              <span class="nav-label">Criaturas</span>
+            </button>
+          </nav>
 
-          <div class="top-status">
-            <span class="status-pill"><i class="status-dot"></i>Status: <strong>Online</strong></span>
-            <span class="version-pill"><i class="version-ring"></i>Versão <strong>1.0.4</strong></span>
-            <button id="closeBtn" class="btn-close" type="button" title="Fechar (ESC ou F5)">&times;</button>
+          <div class="sidebar-foot">
+            <i class="online-dot" aria-hidden="true"></i>
+            <span><strong id="onlineCount">0</strong> online</span>
           </div>
-        </header>
+        </aside>
 
-        <div id="toast" class="toast" role="status" aria-live="polite">
-          Painel pronto. Use F5 ou ESC para fechar.
-        </div>
+        <!-- ===================== CONTEUDO ===================== -->
+        <div class="main">
+          <header class="page-head">
+            <div class="page-titles">
+              <h1 id="pageTitle">Jogadores</h1>
+              <p id="pageSub">Quem está no castelo agora.</p>
+            </div>
 
-        <div class="workspace">
-          <aside class="sidebar">
-            <nav class="nav" aria-label="Seções do painel">
-              <button class="nav-btn is-active" data-tab="players" type="button">
-                <span class="nav-ico" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                    <path d="M12 3 16 9.4H8L12 3Z" />
-                    <path d="M6 10.2h12" />
-                    <circle cx="12" cy="12.9" r="2.5" />
-                    <path d="M6.4 20c.6-3.2 2.9-4.9 5.6-4.9s5 1.7 5.6 4.9" />
-                  </svg>
-                </span>
-                <span class="nav-label">Jogadores</span>
-              </button>
-
-              <button class="nav-btn" data-tab="items" type="button">
-                <span class="nav-ico" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                    <path d="M10 3h4M10.5 3v5.2L6.6 17.4a2 2 0 0 0 1.8 2.9h7.2a2 2 0 0 0 1.8-2.9L13.5 8.2V3" />
-                    <path d="M8.4 14h7.2" />
-                  </svg>
-                </span>
-                <span class="nav-label">Itens e Poções</span>
-              </button>
-
-              <button class="nav-btn" data-tab="spells" type="button">
-                <span class="nav-ico" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                    <path d="M5 19 17.5 6.5" />
-                    <path d="m15 4 5 5M3.5 20.5l1.4-4.2 2.8 2.8-4.2 1.4Z" />
-                    <path d="M8 4v3M6.5 5.5h3M19 15v3M17.5 16.5h3" />
-                  </svg>
-                </span>
-                <span class="nav-label">Magias e Poderes</span>
-              </button>
-
-              <button class="nav-btn" data-tab="world" type="button">
-                <span class="nav-ico" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                    <circle cx="12" cy="12" r="8.4" />
-                    <ellipse cx="12" cy="12" rx="3.6" ry="8.4" />
-                    <path d="M3.8 9.2h16.4M3.8 14.8h16.4" />
-                  </svg>
-                </span>
-                <span class="nav-label">Mundo e Eventos</span>
-              </button>
-            </nav>
-
-            <section class="target-card" aria-label="Alvo selecionado">
-              <p class="card-eyebrow">Alvo Selecionado</p>
-              <select id="targetSelect" class="target-select" aria-label="Jogador alvo"></select>
-
-              <div class="target-summary">
-                <h2 id="targetName">—</h2>
-                <span id="targetHouseBadge" class="house-badge">Sem casa</span>
+            <div class="head-actions">
+              <div id="targetChip" class="target-chip" hidden>
+                <span class="target-chip-label">Jogador escolhido</span>
+                <select id="targetSelect" aria-label="Jogador escolhido"></select>
+                <button id="selectSelfBtn" class="btn btn-sm" type="button">Eu mesmo</button>
               </div>
+              <button id="refreshBtn" class="btn btn-sm" type="button" title="Atualizar os dados">Atualizar</button>
+              <button id="closeBtn" class="btn btn-close" type="button" title="Fechar (ESC)">
+                <span aria-hidden="true">✕</span> Fechar
+              </button>
+            </div>
+          </header>
 
-              <dl class="target-meta">
-                <div><dt>ID / Ping</dt><dd id="targetIdMeta">—</dd></div>
-                <div><dt>Galeões RP</dt><dd id="targetGalleonsMeta">0</dd></div>
-                <div><dt>Vida</dt><dd id="targetHealthMeta">—</dd></div>
-                <div><dt>Mapa</dt><dd id="targetMapMeta">—</dd></div>
-                <div><dt>Posição</dt><dd id="targetPosMeta">—</dd></div>
-              </dl>
-
-              <div class="row-controls">
-                <button id="selectSelfBtn" class="btn btn-ghost" type="button">Eu mesmo</button>
-                <button id="refreshBtn" class="btn btn-ghost" type="button">Atualizar</button>
-              </div>
-            </section>
-          </aside>
-
-          <div class="content">
+          <div class="pages">
             <!-- ================= JOGADORES ================= -->
-            <section class="tab-pane is-active" data-pane="players">
-              <div class="dash-grid dashboard">
-                <div class="stack-col col-left">
-                  <article class="card card-players">
-                    <div class="card-title">Seletor de Jogadores</div>
-
-                    <div class="search-bar">
-                      <input id="playerSearch" type="search" placeholder="Buscar jogador..." aria-label="Buscar jogador" />
-                      <span class="search-caret" aria-hidden="true">▼</span>
-                    </div>
-
-                    <div class="list-head">
-                      <span class="muted"><strong id="playerCount">0</strong> online</span>
-                      <span class="muted">Clique para selecionar</span>
-                    </div>
-
-                    <div id="playersList" class="scroll-list players-list"></div>
-                  </article>
-
-                  <article class="card card-generator">
-                    <div class="card-title">Gerador de Itens</div>
-
-                    <div class="item-highlights" aria-hidden="true">
-                      <div class="highlight">
-                        <span class="highlight-art">
-                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">
-                            <path d="M10 3h4M10.5 3v5.2L6.6 17.4a2 2 0 0 0 1.8 2.9h7.2a2 2 0 0 0 1.8-2.9L13.5 8.2V3" />
-                            <path d="M8.4 14.4h7.2" />
-                          </svg>
-                        </span>
-                        <span class="highlight-label">Poção Wiggenweld</span>
-                      </div>
-                      <div class="highlight">
-                        <span class="highlight-art">
-                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">
-                            <path d="M4 5.6c2.4-1.2 4.6.6 7 .2s4.4-1.4 9-.4v12c-4.6-1-6.6.8-9 .4s-4.6-1.4-7-.2Z" />
-                            <path d="M4 9c2.4-1.2 4.6.6 7 .2s4.4-1.4 9-.4" />
-                            <path d="M14.5 14.5 20 9M18 8l2 2" />
-                          </svg>
-                        </span>
-                        <span class="highlight-label">Vassoura Nimbus</span>
-                      </div>
-                      <div class="highlight">
-                        <span class="highlight-art">
-                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">
-                            <path d="M9 4h6l-1 5.4 3.2 8A2 2 0 0 1 15.4 20H8.6a2 2 0 0 1-1.8-2.6l3.2-8L9 4Z" />
-                            <path d="M9.4 13h5.2M8 20h8" />
-                            <path d="M12 8v2" />
-                          </svg>
-                        </span>
-                        <span class="highlight-label">Pó de Flu</span>
-                      </div>
-                    </div>
-
-                    <div id="quickSpawnGrid" class="quick-grid"></div>
-
-                    <div class="quick-actions">
-                      <span id="quickSpawnMeta" class="muted"></span>
-                      <button id="quickSpawnBtn" class="btn btn-spawn" type="button">Spawnar Item</button>
-                    </div>
-                  </article>
-                </div>
-
-                <div class="stack-col col-right">
-                  <article class="card card-spells">
-                    <div class="card-title">Lista de Magias</div>
-
-                    <div class="search-bar">
-                      <input id="spellFilterInput" type="search" placeholder="Filtrar magia..." aria-label="Filtrar magia" />
-                      <span class="search-caret" aria-hidden="true">▼</span>
-                    </div>
-
-                    <p class="hint">
-                      Use o interruptor para liberar/bloquear e o <strong>+</strong> para escolher a tecla (1–4).
-                    </p>
-
-                    <div id="spellCatalogList" class="scroll-list spell-list"></div>
-
-                    <button id="addSpellBtn" class="btn btn-add-spell" type="button">Adicionar Magia</button>
-                  </article>
-
-                  <article class="card card-powers">
-                    <div class="card-title">Controles de Jogador / Poderes</div>
-
-                    <div class="power-row">
-                      <span class="power-name">Invulnerabilidade</span>
-                      <div class="switch" role="group" aria-label="Invulnerabilidade">
-                        <button id="invulnOnBtn" class="switch-half" type="button">ON</button>
-                        <button id="invulnOffBtn" class="switch-half is-on" type="button">OFF</button>
-                      </div>
-                    </div>
-
-                    <div class="power-row">
-                      <span class="power-name">Teleportar</span>
-                      <select id="quickTpSelect" class="power-select" aria-label="Teleportar para jogador ou local">
-                        <option value="">Escolher coordenadas / jogador</option>
-                      </select>
-                    </div>
-
-                    <p class="hint">
-                      As ações valem para o alvo escolhido no seletor. Fechar o painel com F5 devolve o foco ao jogo.
-                    </p>
-                  </article>
-                </div>
-              </div>
-
-              <div class="dash-grid extra-grid">
-                <article class="card">
-                  <div class="card-title">Economia do Alvo</div>
-                  <div class="balance-row">
-                    <span>Galeões RP</span>
-                    <span class="gold-pill"><strong id="moneyBalance">0</strong> galeões</span>
+            <section class="page is-active" data-page="players">
+              <div class="layout-players">
+                <article class="card list-card">
+                  <div class="card-head">
+                    <h3>Online · <span id="playerCount">0</span></h3>
                   </div>
-                  <div class="row-controls">
-                    <input id="moneyAmount" type="number" min="0" step="1" value="100" />
-                    <button id="moneyGiveBtn" class="btn btn-gold" type="button">+ Dar</button>
-                    <button id="moneyRemoveBtn" class="btn btn-danger" type="button">- Remover</button>
-                    <button id="moneySetBtn" class="btn btn-ghost" type="button">= Definir</button>
-                  </div>
-                  <div class="chip-row">
-                    <button class="chip money-quick" data-op="give" data-val="50" type="button">+50</button>
-                    <button class="chip money-quick" data-op="give" data-val="100" type="button">+100</button>
-                    <button class="chip money-quick" data-op="give" data-val="500" type="button">+500</button>
-                    <button class="chip money-quick" data-op="give" data-val="1000" type="button">+1000</button>
-                    <button class="chip money-quick is-danger" data-op="set" data-val="0" type="button">Zerar saldo</button>
-                  </div>
+                  <input id="playerSearch" class="search" type="search" placeholder="Buscar por nome ou ID..." aria-label="Buscar jogador" />
+                  <div id="playersList" class="player-list scroll"></div>
                 </article>
 
-                <article class="card">
-                  <div class="card-title">Vassoura e Roupas</div>
-                  <label class="field">
-                    <span>Tier da Vassoura (0–3)</span>
-                    <div class="row-controls">
-                      <select id="broomTierSelect">
-                        <option value="0">Tier 0 (Padrão)</option>
-                        <option value="1">Tier 1</option>
-                        <option value="2">Tier 2</option>
-                        <option value="3">Tier 3 (Máx)</option>
-                      </select>
-                      <button id="setBroomTierBtn" class="btn btn-gold" type="button">Aplicar</button>
+                <article class="card detail-card scroll">
+                  <div class="detail-head">
+                    <div class="detail-id">
+                      <span id="targetCrest" class="crest" aria-hidden="true"></span>
+                      <div>
+                        <h2 id="targetName">—</h2>
+                        <p id="targetLine" class="detail-line">—</p>
+                      </div>
                     </div>
-                  </label>
+                    <dl class="detail-stats">
+                      <div><dt>Vida</dt><dd id="targetHealthMeta">—</dd></div>
+                      <div><dt>Galeões</dt><dd id="targetGalleonsMeta">0</dd></div>
+                      <div><dt>Posição</dt><dd id="targetPosMeta">—</dd></div>
+                    </dl>
+                  </div>
 
-                  <label class="field">
-                    <span>Velocidade da Vassoura (0.25x–3x)</span>
-                    <div class="row-controls">
-                      <input id="broomSpeedInput" type="number" min="0.25" max="3" step="0.25" value="1" />
-                      <button id="setBroomSpeedBtn" class="btn btn-gold" type="button">Aplicar</button>
+                  <section class="group">
+                    <h4>Movimento</h4>
+                    <div class="btn-row">
+                      <button id="tpToTargetBtn" class="btn" type="button">Ir até o jogador</button>
+                      <button id="bringTargetBtn" class="btn" type="button">Trazer até mim</button>
                     </div>
-                  </label>
+                    <div class="btn-row">
+                      <select id="sendWarpSelect" aria-label="Local salvo"></select>
+                      <button id="sendWarpBtn" class="btn" type="button">Enviar para o local</button>
+                    </div>
+                  </section>
 
-                  <label class="field">
-                    <span>Stats de Roupas / Traits</span>
+                  <section class="group">
+                    <h4>Vida</h4>
+                    <div class="btn-row">
+                      <button id="healBtn" class="btn btn-good" type="button">Curar / reviver</button>
+                      <button id="killBtn" class="btn btn-bad" type="button" data-confirm="Confirmar abate">Abater</button>
+                      <span class="row-label">Invulnerável</span>
+                      <div class="segmented" role="group" aria-label="Invulnerável">
+                        <button id="invulnOnBtn" type="button">Ligado</button>
+                        <button id="invulnOffBtn" class="is-on" type="button">Desligado</button>
+                      </div>
+                    </div>
+                  </section>
+
+                  <section class="group">
+                    <h4>Galeões</h4>
+                    <div class="btn-row">
+                      <span class="gold-pill">Saldo: <strong id="moneyBalance">0</strong></span>
+                      <input id="moneyAmount" class="input-num" type="number" min="0" step="1" value="100" aria-label="Quantia" />
+                      <button id="moneyGiveBtn" class="btn btn-good" type="button">Dar</button>
+                      <button id="moneyRemoveBtn" class="btn btn-bad" type="button">Retirar</button>
+                      <button id="moneySetBtn" class="btn" type="button">Definir saldo</button>
+                    </div>
                     <div class="chip-row">
-                      <button id="gearZeroBtn" class="btn btn-ghost" type="button">Cosmético (0%)</button>
-                      <button id="gearFullBtn" class="btn btn-ghost" type="button">100%</button>
-                      <button id="traitsOffBtn" class="btn btn-ghost" type="button">Traits OFF</button>
-                      <button id="traitsOnBtn" class="btn btn-ghost" type="button">Traits ON</button>
+                      <button class="chip money-quick" data-op="give" data-val="50" type="button">+50</button>
+                      <button class="chip money-quick" data-op="give" data-val="100" type="button">+100</button>
+                      <button class="chip money-quick" data-op="give" data-val="500" type="button">+500</button>
+                      <button class="chip money-quick" data-op="give" data-val="1000" type="button">+1000</button>
+                      <button id="moneyZeroBtn" class="chip chip-bad" type="button" data-confirm="Confirmar zerar">Zerar saldo</button>
                     </div>
-                  </label>
-                </article>
+                  </section>
 
-                <article class="card">
-                  <div class="card-title">Vida e Casa</div>
-                  <div class="row-controls">
-                    <button id="healBtn" class="btn btn-green" type="button">Curar / Reviver</button>
-                    <button id="killBtn" class="btn btn-danger" type="button">Abater</button>
-                  </div>
-                  <div class="field">
-                    <span>Casa (definida só pelo Chapéu Seletor)</span>
-                    <div class="row-controls">
-                      <button id="resetHouseBtn" class="btn btn-danger" type="button">Resetar casa</button>
+                  <section class="group">
+                    <h4>Vassoura e roupas</h4>
+                    <div class="field-grid">
+                      <label class="field">
+                        <span>Nível da vassoura</span>
+                        <div class="btn-row">
+                          <select id="broomTierSelect">
+                            <option value="0">Nível 0 (padrão)</option>
+                            <option value="1">Nível 1</option>
+                            <option value="2">Nível 2</option>
+                            <option value="3">Nível 3 (máximo)</option>
+                          </select>
+                          <button id="setBroomTierBtn" class="btn" type="button">Aplicar</button>
+                        </div>
+                      </label>
+                      <label class="field">
+                        <span>Velocidade da vassoura (0,25x a 3x)</span>
+                        <div class="btn-row">
+                          <input id="broomSpeedInput" class="input-num" type="number" min="0.25" max="3" step="0.25" value="1" />
+                          <button id="setBroomSpeedBtn" class="btn" type="button">Aplicar</button>
+                        </div>
+                      </label>
                     </div>
-                  </div>
+                    <div class="btn-row">
+                      <span class="row-label">Atributos das roupas</span>
+                      <div class="segmented" role="group" aria-label="Atributos das roupas">
+                        <button id="gearZeroBtn" type="button" title="Roupas só visuais, sem bônus">Só visual</button>
+                        <button id="gearFullBtn" type="button" title="Roupas com bônus normais">Normais</button>
+                      </div>
+                      <span class="row-label">Traços das roupas</span>
+                      <div class="segmented" role="group" aria-label="Traços das roupas">
+                        <button id="traitsOnBtn" type="button">Ligados</button>
+                        <button id="traitsOffBtn" type="button">Desligados</button>
+                      </div>
+                    </div>
+                  </section>
+
+                  <section class="group">
+                    <h4>Casa</h4>
+                    <p class="help">A casa só é escolhida pelo Chapéu Seletor. Resetar deixa o jogador sem casa para refazer a cerimônia.</p>
+                    <div class="btn-row">
+                      <button id="resetHouseBtn" class="btn btn-bad" type="button" data-confirm="Confirmar reset">Resetar casa</button>
+                    </div>
+                  </section>
                 </article>
               </div>
             </section>
 
-            <!-- ================= ITENS E POÇÕES ================= -->
-            <section class="tab-pane" data-pane="items">
-              <div class="dash-grid items-grid">
+            <!-- ================= ITENS ================= -->
+            <section class="page" data-page="items">
+              <div class="layout-two">
                 <article class="card">
-                  <div class="card-title">Gerador de Itens</div>
-
-                  <div class="subtabs">
-                    <button class="subtab is-active" data-item-source="native" type="button">Nativos do Jogo</button>
-                    <button class="subtab" data-item-source="rp" type="button">Itens RP (Loja)</button>
+                  <div class="card-head">
+                    <h3>Catálogo</h3>
+                    <div class="tabs-mini">
+                      <button class="tab-mini is-active" data-item-source="native" type="button">Itens do jogo</button>
+                      <button class="tab-mini" data-item-source="rp" type="button">Itens da loja RP</button>
+                    </div>
                   </div>
 
-                  <div id="nativeCatalogPane">
-                    <div class="search-bar">
-                      <input id="catalogQuery" type="search" placeholder="Buscar itemId (ex: Potion, Broom, Cape...)" />
+                  <div id="nativeCatalogPane" class="pane-col">
+                    <div class="btn-row">
+                      <input id="catalogQuery" class="search grow" type="search" placeholder="Buscar item (ex.: poção, vassoura, capa...)" />
                       <select id="catalogKind" aria-label="Tipo de item">
                         <option value="all">Todos os tipos</option>
-                        <option value="item">item (Poções)</option>
-                        <option value="gear">gear (Roupas)</option>
-                        <option value="tool">tool (Ferramentas)</option>
-                        <option value="mount">mount (Vassouras)</option>
+                        <option value="item">Poções e consumíveis</option>
+                        <option value="gear">Roupas</option>
+                        <option value="tool">Ferramentas</option>
+                        <option value="mount">Vassouras e montarias</option>
                       </select>
-                      <button id="catalogSearchBtn" class="btn btn-gold" type="button">Buscar</button>
+                      <button id="catalogSearchBtn" class="btn" type="button">Buscar</button>
                     </div>
-
-                    <div class="row-controls compact">
-                      <label class="field-inline"><span>Qtd</span><input id="nativeCountInput" type="number" min="1" max="999" value="1" /></label>
-                      <label class="check"><input id="nativeIdentifiedCheck" type="checkbox" checked /> Identificado</label>
+                    <div class="btn-row">
+                      <label class="field-inline"><span>Quantidade</span><input id="nativeCountInput" class="input-num" type="number" min="1" max="999" value="1" /></label>
+                      <label class="check"><input id="nativeIdentifiedCheck" type="checkbox" checked /> Já identificado</label>
                       <label class="check"><input id="nativeEquippedCheck" type="checkbox" /> Equipar na hora</label>
                     </div>
-
-                    <div class="row-controls compact">
-                      <input id="manualNativeId" type="text" placeholder="Ou digite um itemId exato..." />
-                      <button id="giveManualNativeBtn" class="btn btn-gold" type="button">Dar ID</button>
-                    </div>
-
-                    <p id="catalogMeta" class="muted"></p>
-                    <div id="nativeCatalogList" class="scroll-list"></div>
+                    <p id="catalogMeta" class="help"></p>
+                    <div id="nativeCatalogList" class="item-list scroll"></div>
+                    <details class="advanced">
+                      <summary>Dar por ID exato</summary>
+                      <div class="btn-row">
+                        <input id="manualNativeId" class="grow" type="text" placeholder="ID do item, ex.: WoundCleaning" />
+                        <button id="giveManualNativeBtn" class="btn" type="button">Dar</button>
+                      </div>
+                    </details>
                   </div>
 
-                  <div id="rpCatalogPane" hidden>
-                    <div class="row-controls">
-                      <label class="field-inline"><span>Quantidade</span><input id="rpCountInput" type="number" min="1" max="999" value="1" /></label>
+                  <div id="rpCatalogPane" class="pane-col" hidden>
+                    <div class="btn-row">
+                      <label class="field-inline"><span>Quantidade</span><input id="rpCountInput" class="input-num" type="number" min="1" max="999" value="1" /></label>
                     </div>
-                    <div id="rpCatalogList" class="scroll-list"></div>
+                    <div id="rpCatalogList" class="item-list scroll"></div>
                   </div>
                 </article>
 
                 <article class="card">
-                  <div class="card-title">Inventário do Alvo</div>
-                  <div class="chip-row">
-                    <button id="clearRpItemsBtn" class="btn btn-danger" type="button">Limpar RP</button>
-                    <button id="clearNativeItemsBtn" class="btn btn-danger" type="button">Limpar Nativos</button>
+                  <div class="card-head">
+                    <h3>Bolsa de <span id="bagOwnerName">—</span></h3>
                   </div>
-
-                  <h4 class="section-label">Itens RP (Perfil JSON)</h4>
-                  <div id="targetRpItemsList" class="scroll-list short"></div>
-
-                  <h4 class="section-label">Itens Nativos do Jogo</h4>
-                  <div id="targetNativeItemsList" class="scroll-list"></div>
-                </article>
-              </div>
-            </section>
-
-            <!-- ================= MAGIAS E PODERES ================= -->
-            <section class="tab-pane" data-pane="spells">
-              <div class="dash-grid spells-grid">
-                <article class="card">
-                  <div class="card-title">Conjuntos de Magias</div>
-
-                  <div class="row-controls compact">
-                    <button id="unlockAllSpellsBtn" class="btn btn-green" type="button">Liberar Todas</button>
-                    <button id="lockAllSpellsBtn" class="btn btn-danger" type="button">Bloquear Todas</button>
-                  </div>
-
-                  <label class="field">
-                    <span>Colocar magias no conjunto</span>
-                    <div class="row-controls">
-                      <select id="spellLoadoutSelect">
-                        <option value="0">Conjunto 1 (F1)</option>
-                        <option value="1">Conjunto 2 (F2)</option>
-                        <option value="2">Conjunto 3 (F3)</option>
-                        <option value="3">Conjunto 4 (F4)</option>
-                      </select>
-                      <button id="activateLoadoutBtn" class="btn btn-green" type="button">Ativar</button>
+                  <div class="pane-col scroll">
+                    <div class="sub-head">
+                      <h4>Itens RP</h4>
+                      <button id="clearRpItemsBtn" class="btn btn-xs btn-bad" type="button" data-confirm="Confirmar">Esvaziar</button>
                     </div>
-                  </label>
+                    <div id="targetRpItemsList" class="item-list"></div>
 
-                  <label class="field">
-                    <span>Tecla</span>
-                    <div class="row-controls">
-                      <select id="spellSlotSelect">
-                        <option value="0">Tecla 1 (cima)</option>
-                        <option value="1">Tecla 2 (direita)</option>
-                        <option value="2">Tecla 3 (baixo)</option>
-                        <option value="3">Tecla 4 (esquerda)</option>
-                      </select>
-                      <button id="clearSlotBtn" class="btn btn-danger" type="button">Limpar Tecla</button>
+                    <div class="sub-head">
+                      <h4>Itens do jogo</h4>
+                      <button id="clearNativeItemsBtn" class="btn btn-xs btn-bad" type="button" data-confirm="Confirmar">Esvaziar</button>
                     </div>
-                  </label>
-
-                  <label class="field">
-                    <span>Conjuntos extras (0–3)</span>
-                    <div class="row-controls">
-                      <select id="bonusLoadoutsSelect">
-                        <option value="0">1 Conjunto</option>
-                        <option value="1">2 Conjuntos</option>
-                        <option value="2">3 Conjuntos</option>
-                        <option value="3">4 Conjuntos</option>
-                      </select>
-                      <button id="applyBonusLoadoutsBtn" class="btn btn-gold" type="button">Aplicar</button>
-                    </div>
-                  </label>
-
-                  <div id="liveLoadoutsBox" class="loadout-grid"></div>
-
-                  <div class="row-controls compact">
-                    <input id="customSpellInput" type="text" placeholder="LockID ou nome custom" />
-                    <button id="unlockCustomSpellBtn" class="btn btn-green" type="button">Liberar</button>
-                    <button id="lockCustomSpellBtn" class="btn btn-danger" type="button">Bloquear</button>
-                  </div>
-                </article>
-
-                <article class="card">
-                  <div class="card-title">Varinhas</div>
-                  <div class="row-controls">
-                    <span id="currentWandBadge" class="gold-pill">Atual: —</span>
-                    <button id="wandEquipBtn" class="btn btn-green" type="button">Sacar</button>
-                    <button id="wandUnequipBtn" class="btn btn-ghost" type="button">Guardar</button>
-                  </div>
-
-                  <input id="wandSearchInput" type="search" placeholder="Filtrar estilo de varinha..." />
-                  <div id="wandStylesList" class="scroll-list short"></div>
-
-                  <h4 class="section-label">Brilho da Varinha</h4>
-                  <div class="row-controls">
-                    <input id="wandColorPicker" type="color" value="#2f9e66" aria-label="Cor do brilho" />
-                    <button id="applyWandColorBtn" class="btn btn-gold" type="button">Aplicar Cor</button>
-                    <button id="clearWandColorBtn" class="btn btn-ghost" type="button">Restaurar</button>
-                  </div>
-                  <div class="chip-row">
-                    <button class="chip glow-preset" data-hex="#d9383a" type="button">Grifinória</button>
-                    <button class="chip glow-preset" data-hex="#2fb673" type="button">Sonserina</button>
-                    <button class="chip glow-preset" data-hex="#3b82f6" type="button">Corvinal</button>
-                    <button class="chip glow-preset" data-hex="#eab308" type="button">Lufa-Lufa</button>
-                    <button class="chip glow-preset" data-hex="#a855f7" type="button">Arcano Roxo</button>
-                    <button class="chip glow-preset" data-hex="#ffffff" type="button">Branco</button>
+                    <div id="targetNativeItemsList" class="item-list"></div>
                   </div>
                 </article>
               </div>
             </section>
 
-            <!-- ================= MUNDO E EVENTOS ================= -->
-            <section class="tab-pane" data-pane="world">
-              <div class="dash-grid world-grid">
-                <div class="stack-col">
+            <!-- ================= MAGIAS ================= -->
+            <section class="page" data-page="spells">
+              <div class="layout-two">
+                <article class="card">
+                  <div class="card-head">
+                    <h3>Feitiços</h3>
+                    <div class="btn-row">
+                      <button id="unlockAllSpellsBtn" class="btn btn-xs btn-good" type="button">Liberar todos</button>
+                      <button id="lockAllSpellsBtn" class="btn btn-xs btn-bad" type="button" data-confirm="Confirmar">Bloquear todos</button>
+                    </div>
+                  </div>
+                  <input id="spellFilterInput" class="search" type="search" placeholder="Filtrar feitiço..." aria-label="Filtrar feitiço" />
+                  <p class="help">O interruptor libera ou bloqueia. <strong>Pôr na tecla</strong> coloca o feitiço em uma das teclas 1 a 4 do conjunto escolhido ao lado.</p>
+                  <div id="spellCatalogList" class="item-list scroll"></div>
+                </article>
+
+                <div class="stack scroll">
                   <article class="card">
-                    <div class="card-title">Teleporte Rápido</div>
-                    <div class="chip-row">
-                      <button id="tpToTargetBtn" class="btn btn-gold" type="button">Ir até o Alvo</button>
-                      <button id="bringTargetBtn" class="btn btn-gold" type="button">Trazer Alvo</button>
-                      <button id="copyMyCoordsBtn" class="btn btn-ghost" type="button">Copiar Minha Posição</button>
+                    <div class="card-head"><h3>Teclas e conjuntos</h3></div>
+                    <div class="field-grid">
+                      <label class="field">
+                        <span>Conjunto em edição</span>
+                        <div class="btn-row">
+                          <select id="spellLoadoutSelect">
+                            <option value="0">Conjunto 1 (F1)</option>
+                            <option value="1">Conjunto 2 (F2)</option>
+                            <option value="2">Conjunto 3 (F3)</option>
+                            <option value="3">Conjunto 4 (F4)</option>
+                          </select>
+                          <button id="activateLoadoutBtn" class="btn" type="button">Ativar</button>
+                        </div>
+                      </label>
+                      <label class="field">
+                        <span>Limpar uma tecla</span>
+                        <div class="btn-row">
+                          <select id="spellSlotSelect">
+                            <option value="0">Tecla 1 (cima)</option>
+                            <option value="1">Tecla 2 (direita)</option>
+                            <option value="2">Tecla 3 (baixo)</option>
+                            <option value="3">Tecla 4 (esquerda)</option>
+                          </select>
+                          <button id="clearSlotBtn" class="btn btn-bad" type="button">Limpar</button>
+                        </div>
+                      </label>
+                      <label class="field">
+                        <span>Quantos conjuntos o jogador tem</span>
+                        <div class="btn-row">
+                          <select id="bonusLoadoutsSelect">
+                            <option value="0">1 conjunto</option>
+                            <option value="1">2 conjuntos</option>
+                            <option value="2">3 conjuntos</option>
+                            <option value="3">4 conjuntos</option>
+                          </select>
+                          <button id="applyBonusLoadoutsBtn" class="btn" type="button">Aplicar</button>
+                        </div>
+                      </label>
                     </div>
-                    <div class="form-grid">
+                    <div id="liveLoadoutsBox" class="loadout-grid"></div>
+                    <details class="advanced">
+                      <summary>Feitiço pelo código (LockID)</summary>
+                      <div class="btn-row">
+                        <input id="customSpellInput" class="grow" type="text" placeholder="LockID ou nome" />
+                        <button id="unlockCustomSpellBtn" class="btn btn-good" type="button">Liberar</button>
+                        <button id="lockCustomSpellBtn" class="btn btn-bad" type="button">Bloquear</button>
+                      </div>
+                    </details>
+                  </article>
+
+                  <article class="card">
+                    <div class="card-head">
+                      <h3>Varinha</h3>
+                      <span id="currentWandBadge" class="gold-pill">—</span>
+                    </div>
+                    <div class="btn-row">
+                      <button id="wandEquipBtn" class="btn" type="button">Sacar</button>
+                      <button id="wandUnequipBtn" class="btn" type="button">Guardar</button>
+                    </div>
+                    <input id="wandSearchInput" class="search" type="search" placeholder="Filtrar estilo de varinha..." />
+                    <div id="wandStylesList" class="item-list short scroll"></div>
+
+                    <h4 class="label">Brilho da varinha</h4>
+                    <div class="btn-row">
+                      <input id="wandColorPicker" type="color" value="#2f9e66" aria-label="Cor do brilho" />
+                      <button id="applyWandColorBtn" class="btn" type="button">Aplicar cor</button>
+                      <button id="clearWandColorBtn" class="btn" type="button">Cor original</button>
+                    </div>
+                    <div class="chip-row">
+                      <button class="chip glow-preset" data-hex="#d9383a" type="button"><i style="background:#d9383a"></i>Grifinória</button>
+                      <button class="chip glow-preset" data-hex="#2fb673" type="button"><i style="background:#2fb673"></i>Sonserina</button>
+                      <button class="chip glow-preset" data-hex="#3b82f6" type="button"><i style="background:#3b82f6"></i>Corvinal</button>
+                      <button class="chip glow-preset" data-hex="#eab308" type="button"><i style="background:#eab308"></i>Lufa-Lufa</button>
+                      <button class="chip glow-preset" data-hex="#a855f7" type="button"><i style="background:#a855f7"></i>Roxo arcano</button>
+                      <button class="chip glow-preset" data-hex="#ffffff" type="button"><i style="background:#ffffff"></i>Branco</button>
+                    </div>
+                  </article>
+                </div>
+              </div>
+            </section>
+
+            <!-- ================= TELEPORTE ================= -->
+            <section class="page" data-page="teleport">
+              <div class="layout-two">
+                <div class="stack scroll">
+                  <article class="card">
+                    <div class="card-head"><h3>Ir e trazer</h3></div>
+                    <p class="help">Vale para o jogador escolhido no topo.</p>
+                    <div class="btn-row">
+                      <button id="tpToTargetBtn2" class="btn" type="button">Ir até o jogador</button>
+                      <button id="bringTargetBtn2" class="btn" type="button">Trazer até mim</button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="card-head"><h3>Coordenadas</h3></div>
+                    <p class="help">As coordenadas do jogo ficam em centímetros. Use <strong>Minha posição</strong> para preencher com o lugar onde você está.</p>
+                    <div class="coord-grid">
                       <label class="field"><span>X</span><input id="tpX" type="number" step="1" /></label>
                       <label class="field"><span>Y</span><input id="tpY" type="number" step="1" /></label>
                       <label class="field"><span>Z</span><input id="tpZ" type="number" step="1" /></label>
-                      <label class="field"><span>Yaw</span><input id="tpYaw" type="number" step="1" value="0" /></label>
+                      <label class="field"><span>Direção</span><input id="tpYaw" type="number" step="1" value="0" /></label>
                     </div>
-                    <button id="tpCoordsBtn" class="btn btn-gold" type="button">Teleportar Alvo para Coordenadas</button>
-                  </article>
-
-                  <article class="card">
-                    <div class="card-title">Locais Salvos (Warps)</div>
-                    <div class="row-controls">
-                      <input id="newWarpName" type="text" maxlength="48" placeholder="Nome do local atual..." />
-                      <button id="saveWarpBtn" class="btn btn-gold" type="button">Salvar Aqui</button>
+                    <div class="btn-row">
+                      <button id="copyMyCoordsBtn" class="btn" type="button">Minha posição</button>
+                      <button id="copyTargetCoordsBtn" class="btn" type="button">Posição do jogador</button>
                     </div>
-                    <div id="warpsList" class="scroll-list short"></div>
+                    <div class="btn-row">
+                      <button id="tpCoordsSelfBtn" class="btn btn-good" type="button">Teleportar a mim</button>
+                      <button id="tpCoordsBtn" class="btn btn-good" type="button">Teleportar o jogador</button>
+                    </div>
                   </article>
                 </div>
 
                 <article class="card">
-                  <div class="card-title">Controle do Mundo</div>
-
-                  <label class="field">
-                    <span>Horário (HH:MM)</span>
-                    <div class="row-controls">
-                      <input id="worldHour" type="number" min="0" max="23" value="12" />
-                      <input id="worldMinute" type="number" min="0" max="59" value="0" />
-                      <button id="setTimeBtn" class="btn btn-gold" type="button">Aplicar</button>
-                    </div>
-                  </label>
-
-                  <label class="field">
-                    <span>Clima Global</span>
-                    <div class="row-controls">
-                      <select id="worldWeatherSelect"></select>
-                      <button id="setWeatherBtn" class="btn btn-gold" type="button">Trocar</button>
-                    </div>
-                  </label>
-
-                  <h4 class="section-label">Pontos das Casas</h4>
-                  <div id="housePointsGrid" class="house-points-grid"></div>
-
-                  <h4 class="section-label">Anúncio Global no Chat</h4>
-                  <div class="row-controls">
-                    <input id="announceText" type="text" maxlength="240" placeholder="Mensagem para todo o servidor..." />
-                    <button id="sendAnnounceBtn" class="btn btn-gold" type="button">Enviar</button>
+                  <div class="card-head"><h3>Locais salvos</h3></div>
+                  <div class="btn-row">
+                    <input id="newWarpName" class="grow" type="text" maxlength="48" placeholder="Nome para o lugar onde você está..." />
+                    <button id="saveWarpBtn" class="btn btn-good" type="button">Salvar aqui</button>
                   </div>
+                  <div id="warpsList" class="item-list scroll"></div>
                 </article>
+              </div>
+            </section>
 
-                <article class="card card-wide">
-                  <div class="card-title">Criaturas &amp; NPCs</div>
-                  <div class="creature-grid">
-                    <div class="stack-col">
-                      <h4 class="section-label">Spawnar Fera Mágica</h4>
-                      <div class="form-grid">
-                        <label class="field"><span>Espécie</span><select id="beastSpeciesSelect"></select></label>
-                        <label class="field"><span>Cor / Variação</span><select id="beastColorSelect"></select></label>
-                        <label class="field"><span>Nome opcional</span><input id="beastNameInput" type="text" maxlength="64" placeholder="Ex: Bicuço" /></label>
-                        <label class="field"><span>Escala (0.2–5)</span><input id="beastScaleInput" type="number" min="0.2" max="5" step="0.1" value="1" /></label>
-                      </div>
-                      <div class="row-controls">
-                        <label class="check"><input id="beastCapturableCheck" type="checkbox" /> Capturável (Nab-Sack)</label>
-                        <button id="spawnBeastBtn" class="btn btn-gold" type="button">Spawnar Fera</button>
-                      </div>
-
-                      <h4 class="section-label">Spawnar NPC / Inimigo</h4>
-                      <div class="form-grid">
-                        <label class="field"><span>Preset</span><select id="npcPresetSelect"></select></label>
-                        <label class="field"><span>Ou enemyId</span><input id="npcCustomIdInput" type="text" placeholder="Ex: Troll_Forest" /></label>
-                        <label class="field">
-                          <span>Comportamento</span>
-                          <select id="npcDispositionSelect">
-                            <option value="hostile">Hostil</option>
-                            <option value="friendly">Amigável</option>
-                          </select>
-                        </label>
-                        <label class="field">
-                          <span>Escala / Vida Máx</span>
-                          <div class="row-controls">
-                            <input id="npcScaleInput" type="number" min="0.2" max="5" step="0.1" value="1" title="Escala" />
-                            <input id="npcHealthInput" type="number" min="0" step="50" placeholder="HP" />
-                          </div>
-                        </label>
-                      </div>
-                      <div class="row-controls">
-                        <label class="check"><input id="npcFollowCheck" type="checkbox" /> Seguir admin</label>
-                        <button id="spawnNpcBtn" class="btn btn-gold" type="button">Spawnar NPC</button>
-                      </div>
+            <!-- ================= MUNDO ================= -->
+            <section class="page" data-page="world">
+              <div class="layout-two">
+                <div class="stack scroll">
+                  <article class="card">
+                    <div class="card-head"><h3>Horário</h3></div>
+                    <div class="btn-row">
+                      <label class="field-inline"><span>Hora</span><input id="worldHour" class="input-num" type="number" min="0" max="23" value="12" /></label>
+                      <label class="field-inline"><span>Minuto</span><input id="worldMinute" class="input-num" type="number" min="0" max="59" value="0" /></label>
+                      <button id="setTimeBtn" class="btn" type="button">Aplicar horário</button>
                     </div>
+                  </article>
 
-                    <div class="stack-col">
-                      <div class="list-head">
-                        <h4 class="section-label">Feras (<span id="beastCount">0</span>)</h4>
-                        <button id="clearBeastsBtn" class="btn btn-danger btn-xs" type="button">Limpar</button>
-                      </div>
-                      <div id="activeBeastsList" class="scroll-list short"></div>
-
-                      <div class="list-head">
-                        <h4 class="section-label">NPCs e Inimigos (<span id="npcCount">0</span>)</h4>
-                        <button id="clearNpcsBtn" class="btn btn-danger btn-xs" type="button">Limpar</button>
-                      </div>
-                      <div id="activeNpcsList" class="scroll-list short"></div>
+                  <article class="card">
+                    <div class="card-head"><h3>Clima</h3></div>
+                    <div class="btn-row">
+                      <select id="worldWeatherSelect" class="grow" aria-label="Clima"></select>
+                      <button id="setWeatherBtn" class="btn" type="button">Aplicar clima</button>
                     </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="card-head"><h3>Anúncio</h3></div>
+                    <p class="help">Uma mensagem no chat para todo o castelo.</p>
+                    <div class="btn-row">
+                      <input id="announceText" class="grow" type="text" maxlength="240" placeholder="Escreva o anúncio..." />
+                      <button id="sendAnnounceBtn" class="btn btn-good" type="button">Enviar</button>
+                    </div>
+                  </article>
+                </div>
+
+                <article class="card">
+                  <div class="card-head"><h3>Taça das Casas</h3></div>
+                  <div id="housePointsGrid" class="house-grid"></div>
+                </article>
+              </div>
+            </section>
+
+            <!-- ================= CRIATURAS ================= -->
+            <section class="page" data-page="creatures">
+              <div class="layout-two">
+                <div class="stack scroll">
+                  <article class="card">
+                    <div class="card-head"><h3>Criar fera mágica</h3></div>
+                    <div class="field-grid">
+                      <label class="field"><span>Espécie</span><select id="beastSpeciesSelect"></select></label>
+                      <label class="field"><span>Cor / variação</span><select id="beastColorSelect"></select></label>
+                      <label class="field"><span>Nome (opcional)</span><input id="beastNameInput" type="text" maxlength="64" placeholder="Ex.: Bicuço" /></label>
+                      <label class="field"><span>Tamanho (0,2 a 5)</span><input id="beastScaleInput" type="number" min="0.2" max="5" step="0.1" value="1" /></label>
+                    </div>
+                    <div class="btn-row">
+                      <label class="check"><input id="beastCapturableCheck" type="checkbox" /> Pode ser capturada</label>
+                      <button id="spawnBeastBtn" class="btn btn-good" type="button">Criar fera</button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="card-head"><h3>Criar NPC ou inimigo</h3></div>
+                    <div class="field-grid">
+                      <label class="field"><span>Modelo pronto</span><select id="npcPresetSelect"></select></label>
+                      <label class="field"><span>Ou código do inimigo</span><input id="npcCustomIdInput" type="text" placeholder="Ex.: Troll_Forest" /></label>
+                      <label class="field">
+                        <span>Comportamento</span>
+                        <select id="npcDispositionSelect">
+                          <option value="hostile">Hostil</option>
+                          <option value="friendly">Amigável</option>
+                        </select>
+                      </label>
+                      <label class="field">
+                        <span>Tamanho / vida máxima</span>
+                        <div class="btn-row">
+                          <input id="npcScaleInput" class="input-num" type="number" min="0.2" max="5" step="0.1" value="1" title="Tamanho" />
+                          <input id="npcHealthInput" class="input-num" type="number" min="0" step="50" placeholder="Vida" title="Vida máxima" />
+                        </div>
+                      </label>
+                    </div>
+                    <div class="btn-row">
+                      <label class="check"><input id="npcFollowCheck" type="checkbox" /> Seguir você</label>
+                      <button id="spawnNpcBtn" class="btn btn-good" type="button">Criar NPC</button>
+                    </div>
+                  </article>
+                </div>
+
+                <article class="card">
+                  <div class="pane-col scroll">
+                    <div class="sub-head">
+                      <h4>Feras no mundo (<span id="beastCount">0</span>)</h4>
+                      <button id="clearBeastsBtn" class="btn btn-xs btn-bad" type="button" data-confirm="Confirmar">Remover todas</button>
+                    </div>
+                    <div id="activeBeastsList" class="item-list"></div>
+
+                    <div class="sub-head">
+                      <h4>NPCs e inimigos (<span id="npcCount">0</span>)</h4>
+                      <button id="clearNpcsBtn" class="btn btn-xs btn-bad" type="button" data-confirm="Confirmar">Remover todos</button>
+                    </div>
+                    <div id="activeNpcsList" class="item-list"></div>
                   </div>
                 </article>
               </div>
             </section>
           </div>
+
+          <footer class="statusbar">
+            <span id="toast" class="toast" role="status" aria-live="polite">Painel pronto.</span>
+            <span class="statusbar-hint">ESC fecha</span>
+          </footer>
         </div>
       </section>
     </main>

@@ -17,7 +17,6 @@ console.log("[HCRP-ECONOMY] Cliente carregado - iniciando...");
 
 const RESOURCE_NAME = "hcrp-economy";
 const UI_URL = "fw://resources/hcrp-economy/ui/index.html";
-const POS_UI_URL = "fw://resources/hcrp-economy/ui/pos.html";
 
 const VENDOR_PROMPT_RANGE = 350;
 /** Altura do prompt "F" sobre o ponto da loja quando o vendedor e um NPC nativo (entityId 0). */
@@ -31,10 +30,6 @@ const VENDOR_HARVEST_REPEAT_MS = 10000;
 let view = null;
 /** @type {unknown} */
 let pendingData = null;
-/** @type {number|null} */
-let positionView = null;
-/** @type {unknown} */
-let pendingPosition = null;
 
 /**
  * @typedef {Object} VendorInfo
@@ -54,7 +49,7 @@ const vendorState = {
   vendors: [],
   /** @type {string[]} */
   excludeNames: [],
-  /** @type {Array<{ id: string, nativeNames: string[] }>} */
+  /** @type {Array<{ id: string, nativeNames: string[], anchor: { x: number, y: number, z: number, radius: number } | null }>} */
   missing: [],
 };
 
@@ -117,28 +112,6 @@ function sendData(data) {
   }
 }
 
-function sendPositionData() {
-  if (positionView === null) return;
-
-  try {
-    Web.emit(positionView, "hcrp-economy:posData", pendingPosition);
-  } catch (error) {
-    console.error(`[${RESOURCE_NAME}] Falha ao atualizar a janela de posicao.`, error);
-  }
-}
-
-function destroyPositionView() {
-  if (positionView !== null) {
-    try {
-      Web.destroyView(positionView);
-    } catch (error) {
-      console.error(`[${RESOURCE_NAME}] Falha ao fechar a janela de posicao.`, error);
-    }
-  }
-  positionView = null;
-  pendingPosition = null;
-}
-
 function clearVendorPrompt() {
   if (!promptVendorId) return;
   promptVendorId = "";
@@ -186,12 +159,14 @@ function harvestVendorPositions() {
 
   /** @type {Set<string>} */
   const wanted = new Set();
+  const anchored = [];
   for (const missing of vendorState.missing) {
+    if (missing.anchor) anchored.push(missing);
     for (const name of missing.nativeNames) {
       if (typeof name === "string" && name) wanted.add(name);
     }
   }
-  if (wanted.size === 0) return;
+  if (wanted.size === 0 && anchored.length === 0) return;
 
   let scheduled = [];
   try {
@@ -220,6 +195,30 @@ function harvestVendorPositions() {
       y: position.y,
       z: position.z,
     });
+  }
+
+  // Vendedor sem nome conhecido: o NPC nativo mais perto do ponto do cliente (lojista primeiro).
+  const othersNames = new Set(vendorState.excludeNames);
+  for (const missing of anchored) {
+    const anchor = missing.anchor;
+    let best = null;
+    let bestScore = Number.POSITIVE_INFINITY;
+    for (const entity of scheduled) {
+      if (!entity || typeof entity.name !== "string" || !/^[A-Za-z0-9_]{2,64}$/.test(entity.name)) continue;
+      if (entity.type === "Player" || othersNames.has(entity.name) || wanted.has(entity.name)) continue;
+      const position = entity.position;
+      if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.y) || !Number.isFinite(position.z)) continue;
+      const dist = Math.hypot(position.x - anchor.x, position.y - anchor.y, position.z - anchor.z);
+      if (dist > anchor.radius) continue;
+      const score = entity.type === "Vendor" ? dist - 10000 : dist;
+      if (score < bestScore) {
+        bestScore = score;
+        best = entity;
+      }
+    }
+    if (best) {
+      entries.push({ vendorId: missing.id, name: best.name, x: best.position.x, y: best.position.y, z: best.position.z });
+    }
   }
 
   if (entries.length === 0) return;
@@ -341,6 +340,7 @@ function refreshVendorPrompt() {
 }
 
 function interactNearbyVendor() {
+  if (deathLocked) return;
   if (view !== null) return;
 
   if (!nearbyVendorId) {
@@ -449,6 +449,13 @@ function checkShopNpcs() {
   }
 }
 
+// Tela de morte (hcrp-death): fecha a loja e recusa abrir ate levantar.
+let deathLocked = false;
+Events.on("hcrp-death:locked", (value) => {
+  deathLocked = Boolean(value);
+  if (deathLocked && view !== null) destroyView();
+});
+
 try {
   fBound = Key.bind("f", "down", interactNearbyVendor);
 } catch (error) {
@@ -488,6 +495,18 @@ Events.on("hcrp-economy:vendors", (payload) => {
         .map((entry) => ({
           id: entry.id,
           nativeNames: entry.nativeNames.filter((name) => typeof name === "string" && name),
+          anchor:
+            entry.anchor &&
+            Number.isFinite(entry.anchor.x) &&
+            Number.isFinite(entry.anchor.y) &&
+            Number.isFinite(entry.anchor.z)
+              ? {
+                  x: Number(entry.anchor.x),
+                  y: Number(entry.anchor.y),
+                  z: Number(entry.anchor.z),
+                  radius: Number(entry.anchor.radius) || 300,
+                }
+              : null,
         }))
     : [];
 
@@ -569,6 +588,7 @@ Events.on("hcrp-economy:creatureEvent", (payload) => {
 });
 
 Events.on("hcrp-economy:openShop", (payload) => {
+  if (deathLocked) return;
   pendingData = parsePayload(payload);
 
   if (view !== null) {
@@ -603,35 +623,21 @@ Events.on("hcrp-economy:openShop", (payload) => {
     Events.emitServer("hcrp-economy:buy", { itemId: data.itemId, quantity, vendorId });
   });
 
+  // Loja de compra (ex.: itens de criaturas): o servidor confere tudo.
+  Web.on(view, "hcrp-economy:sell", (rawPayload) => {
+    const payload = parsePayload(rawPayload);
+    if (!payload || typeof payload !== "object") return;
+
+    const data = /** @type {{ itemId?: unknown, quantity?: unknown, vendorId?: unknown }} */ (payload);
+    if (typeof data.itemId !== "string") return;
+
+    const quantity = typeof data.quantity === "number" ? Math.trunc(data.quantity) : 1;
+    const vendorId = typeof data.vendorId === "string" ? data.vendorId : "";
+    Events.emitServer("hcrp-economy:sell", { itemId: data.itemId, quantity, vendorId });
+  });
+
   Web.on(view, "hcrp-economy:close", () => {
     destroyView(true);
-  });
-});
-
-Events.on("hcrp-economy:showPosition", (payload) => {
-  pendingPosition = parsePayload(payload);
-  if (!pendingPosition || typeof pendingPosition !== "object") return;
-
-  if (positionView !== null) {
-    sendPositionData();
-    return;
-  }
-
-  try {
-    positionView = Web.createView(POS_UI_URL, { focus: true, zIndex: 130 });
-  } catch (error) {
-    console.error(`[${RESOURCE_NAME}] Nao foi possivel abrir a janela de posicao.`, error);
-    Game.notify("Nao foi possivel abrir a janela de posicao. Tente novamente.");
-    positionView = null;
-    return;
-  }
-
-  Web.on(positionView, "hcrp-economy:posReady", () => {
-    sendPositionData();
-  });
-
-  Web.on(positionView, "hcrp-economy:posClose", () => {
-    destroyPositionView();
   });
 });
 
@@ -682,7 +688,6 @@ Events.on("resourceStop", (resourceName) => {
   // npcTimer removido - scan de NPCs desativado
   stopHarvest();
   destroyView(false);
-  destroyPositionView();
   clearVendorPrompt();
 
   if (fBound) {

@@ -13,7 +13,8 @@ Servidor de roleplay leve para **Hogwarts Legacy** usando **ArcaneMP**. Feito pa
 - **hcrp-chat** — chat por proximidade, `/me`, `/do`, `/ooc`, anti-spam e limite de mensagem.
 - **hcrp-commands** — `/ajuda`, `/id`, `/tp`, `/hora`, `/clima`, `/vida`, `/vassoura`, `/kick`, `/anuncio`, `/casas`, `/pontos` e aliases.
 - **hcrp-economy** — carteira, pagamentos, loja em Web View, catálogo JSON, compra, inventário, uso de itens e `/dar` para admin.
-- **hcrp-escmenu** — menu ESC personalizado (mural do aluno, atalhos, inventário RP, magias, Copa das Casas, pets, mapa e tickets).
+- **hcrp-escmenu** — menu ESC personalizado (mural do aluno, atalhos, inventário RP, magias, Copa das Casas, pets, mapa e tickets). No inventário, qualquer item pode ser dropado (baú no chão), descartado ou enviado a um jogador a até 5 m.
+- **hcrp-death** — tela de morte com chat/comandos/voz/menus travados no servidor, cronômetro de 3 min para desistir, chamado de medbruxo (gancho `exports.death.registerMedicProvider` / `reviveByMedic` para o sistema futuro), reviver por 50 galeões sem medbruxo online e baús de pertences no chão por 10 min (baú nativo do jogo com uma luz discreta; F pega tudo). Ajustes em `resources/hcrp-death/config.json`.
 
 Tudo foi escrito contra a API real do **ArcaneMP 1.15.1** (`@hogwartsmp/types@1.15.1`). Não há chamadas inventadas.
 

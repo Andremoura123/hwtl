@@ -410,6 +410,12 @@ button:disabled {
   border-color: var(--line);
 }
 
+/* Loja que compra: item que o jogador nao tem fica apagado. */
+.card.is-empty .medal,
+.card.is-empty .card-name {
+  opacity: 0.45;
+}
+
 .card.is-selected {
   border-color: var(--gold);
   box-shadow: inset 0 0 0 1px rgba(201, 162, 74, 0.25), 0 0 14px rgba(201, 162, 74, 0.12);
@@ -452,6 +458,14 @@ button:disabled {
   filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6));
 }
 
+/* Roupas: o icone e um manequim que ocupa o quadro inteiro. */
+.medal.is-gear img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: none;
+}
+
 .medal.lg {
   width: 92px;
   height: 92px;
@@ -487,6 +501,11 @@ button:disabled {
 
 .card-note.is-muted {
   color: var(--muted);
+}
+
+/* Loja que compra: quanto o jogador tem do item. */
+.card-note.is-owned {
+  color: var(--gold);
 }
 
 .empty {
